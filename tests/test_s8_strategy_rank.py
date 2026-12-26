@@ -7,9 +7,9 @@ import yaml
 import core.s8_strategy_rank as s8
 
 
-# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips.
-# Guarantee: recovery_factor of S8 _dd_metrics is total_pips / abs_dd.
-# Guarantee: recovery_months of S8 _dd_metrics is abs_dd / (the average pips of profitable months).
+# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips, rounded to 1 decimal place.
+# Guarantee: recovery_factor of S8 _dd_metrics is total_pips / abs_dd, rounded to 2 decimal places.
+# Guarantee: recovery_months of S8 _dd_metrics is abs_dd / (the average pips of profitable months), rounded to 1 decimal place.
 def test_dd_metrics_hand_calculated():
     # cumulative: 10, 5, 25, -5, 10  -> peak sequence: 10,10,25,25,25
     # drawdown from peak: 0,5,0,30,15 -> abs_dd = 30
@@ -23,7 +23,7 @@ def test_dd_metrics_hand_calculated():
     assert m["recovery_months"] == round(30.0 / avg_profit, 1)
 
 
-# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips.
+# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips, rounded to 1 decimal place.
 # Guarantee: S8 _dd_metrics returns recovery_factor=inf for a series without drawdown.
 def test_dd_metrics_no_drawdown_gives_infinite_recovery_factor():
     pips = pd.Series([1.0, 2.0, 3.0])

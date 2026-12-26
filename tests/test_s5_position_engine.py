@@ -46,7 +46,7 @@ def _row(t, o, h, l, c, entry_flag=0, side="", own=1):
     }
 
 
-# Guarantee: S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS.
+# Guarantee: S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS × PIP_SIZE.
 def test_build_positions_opens_then_hits_tp():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "10", "RR_SL_PIPS": "5", "LOT_PER_ENTRY": "0.1", "MAX_ENTRIES_PER_STRAT": "3"}
     rows = [
@@ -62,7 +62,7 @@ def test_build_positions_opens_then_hits_tp():
     assert close["side"] == "BUY"
 
 
-# Guarantee: S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS.
+# Guarantee: S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS × PIP_SIZE.
 def test_build_positions_hits_sl():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "10", "RR_SL_PIPS": "5"}
     rows = [
@@ -89,7 +89,7 @@ def test_build_positions_eod_forces_close():
     assert "EOD" in aborts
 
 
-# Guarantee: S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS or more.
+# Guarantee: S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS × PIP_SIZE or more.
 def test_build_positions_spark_blocks_forward_entries():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "50", "RR_SL_PIPS": "50", "ABN_BURST_HL_PIPS": "5", "ABN_FORWARD_BLOCK_BARS": "2"}
     rows = [

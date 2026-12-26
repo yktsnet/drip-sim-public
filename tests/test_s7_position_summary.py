@@ -55,10 +55,10 @@ def _write_events(root, tid, slug, year, month, records):
 
 # Guarantee: S7 run writes monthly, quarterly and yearly CSVs to summary/all/<year>/.
 # Guarantee: The monthly entries_total of S7 run is the number of rows other than open.
-# Guarantee: The monthly pips_sum_total of S7 run is the sum of pips_net.
-# Guarantee: The monthly pips_avg_per_entry of S7 run is the average pips_net per entry.
+# Guarantee: The monthly pips_sum_total of S7 run is the sum of pips_net, rounded to 2 decimal places.
+# Guarantee: The monthly pips_avg_per_entry of S7 run is the average pips_net per entry, rounded to 2 decimal places.
 # Guarantee: The monthly bars5m_total of S7 run is the number of bars before UTC 17:00.
-# Guarantee: The monthly entry_rate of S7 run is entries_total / bars5m_total.
+# Guarantee: The monthly entry_rate of S7 run is entries_total / bars5m_total, rounded to 2 decimal places.
 # Guarantee: pips_sq_sum_total of S7 run is the sum of the squares of pips_net of closes, and is not rounded.
 def test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
@@ -149,7 +149,7 @@ def test_run_pips_sq_sum_total_is_not_rounded_and_sums_across_months(monkeypatch
 
 
 # Guarantee: The quarterly and yearly entries_total, pips_sum_total and bars5m_total of S7 run are the sums of the monthly values.
-# Guarantee: The quarterly and yearly pips_avg_per_entry of S7 run is pips_sum_total / entries_total, and entry_rate is entries_total / bars5m_total.
+# Guarantee: The quarterly and yearly pips_avg_per_entry of S7 run is pips_sum_total / entries_total, and entry_rate is entries_total / bars5m_total, both rounded to 2 decimal places.
 def test_run_quarterly_and_yearly_aggregate_all_columns(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data" / "year=2026"

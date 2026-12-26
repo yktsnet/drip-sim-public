@@ -17,7 +17,7 @@ Behavior not listed here is not a promise and may change without notice.
 | bt all aborts as soon as any stage returns a non-zero exit code, and does not run the subsequent stages. | `test_all_aborts_on_first_stage_failure` |
 | Passing extra arguments to bt flow prints does not take extra args to stderr and returns exit code 2. | `test_flow_rejects_extra_args` |
 | bt flow returns exit code 0 on the input q without running anything. | `test_flow_quit_immediately_runs_nothing` |
-| bt flow prints Invalid choice for input other than a phase number and returns to the menu. | `test_flow_invalid_choice_then_quit` |
+| bt flow prints Invalid choice for input other than a phase number, v, q and quit, and returns to the menu. | `test_flow_invalid_choice_then_quit` |
 | bt flow, if the confirmation for the selected phase is answered n, prints Skipped. without running the phase. | `test_flow_declining_confirmation_skips_phase` |
 | bt flow, if the confirmation for the selected phase is answered y, runs the stages in the phase in order. | `test_flow_runs_selected_phase_stages_in_order` |
 | bt flow asks for TP/SL pips input before running the Position engine phase. | `test_flow_position_engine_phase_prompts_for_tp_sl` |
@@ -257,10 +257,10 @@ Behavior not listed here is not a promise and may change without notice.
 | S5 _fv returns the default value if there is no setting value. | `test_fv_iv_defaults_and_fallback` |
 | S5 _fv returns the default value without raising an exception if the setting value cannot be read as a number. | `test_fv_iv_defaults_and_fallback` |
 | S5 _iv returns the default value if there is no setting value. | `test_fv_iv_defaults_and_fallback` |
-| S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS. | `test_build_positions_opens_then_hits_tp` |
-| S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS. | `test_build_positions_hits_sl` |
+| S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS × PIP_SIZE. | `test_build_positions_opens_then_hits_tp` |
+| S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS × PIP_SIZE. | `test_build_positions_hits_sl` |
 | S5 _build_positions closes open positions with abnormal="EOD" when EOD_UTC is reached. | `test_build_positions_eod_forces_close` |
-| S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS or more. | `test_build_positions_spark_blocks_forward_entries` |
+| S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS × PIP_SIZE or more. | `test_build_positions_spark_blocks_forward_entries` |
 | S5 _build_positions does not open positions beyond MAX_ENTRIES_PER_STRAT. | `test_build_positions_max_entries_per_strat_caps_opens` |
 | S5 _process_one writes pos_events/<kind>/<slug>/year=<year>/<MM>.parquet and returns "wrote" if the month's parquet and the signal file are both present. | `test_process_one_writes_events_parquet` |
 | S5 _process_one returns "skipped" if an input file is missing. | `test_process_one_skips_when_inputs_missing` |
@@ -305,25 +305,25 @@ Behavior not listed here is not a promise and may change without notice.
 | S7 run prints a message containing pos_events/ not found if pos_events/ does not exist. | `test_run_no_pos_events_prints_message` |
 | S7 run writes monthly, quarterly and yearly CSVs to summary/all/<year>/. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
 | The monthly entries_total of S7 run is the number of rows other than open. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
-| The monthly pips_sum_total of S7 run is the sum of pips_net. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
-| The monthly pips_avg_per_entry of S7 run is the average pips_net per entry. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
+| The monthly pips_sum_total of S7 run is the sum of pips_net, rounded to 2 decimal places. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
+| The monthly pips_avg_per_entry of S7 run is the average pips_net per entry, rounded to 2 decimal places. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
 | The monthly bars5m_total of S7 run is the number of bars before UTC 17:00. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
-| The monthly entry_rate of S7 run is entries_total / bars5m_total. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
+| The monthly entry_rate of S7 run is entries_total / bars5m_total, rounded to 2 decimal places. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
 | pips_sq_sum_total of S7 run is the sum of the squares of pips_net of closes, and is not rounded. | `test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates` |
 | S7 run skips files without a type column and files without close rows, and prints a message containing no records found. | `test_run_skips_files_without_type_column_or_empty_close` |
 | pips_sq_sum_total of S7 run is the sum of the squares of pips_net of closes, and is not rounded. | `test_run_pips_sq_sum_total_is_not_rounded_and_sums_across_months` |
 | The quarterly and yearly pips_sq_sum_total of S7 run is the sum of the monthly values. | `test_run_pips_sq_sum_total_is_not_rounded_and_sums_across_months` |
 | The quarterly and yearly entries_total, pips_sum_total and bars5m_total of S7 run are the sums of the monthly values. | `test_run_quarterly_and_yearly_aggregate_all_columns` |
-| The quarterly and yearly pips_avg_per_entry of S7 run is pips_sum_total / entries_total, and entry_rate is entries_total / bars5m_total. | `test_run_quarterly_and_yearly_aggregate_all_columns` |
+| The quarterly and yearly pips_avg_per_entry of S7 run is pips_sum_total / entries_total, and entry_rate is entries_total / bars5m_total, both rounded to 2 decimal places. | `test_run_quarterly_and_yearly_aggregate_all_columns` |
 
 ## tests/test_s8_strategy_rank.py
 
 | Guarantee | Test |
 |---|---|
-| abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips. | `test_dd_metrics_hand_calculated` |
-| recovery_factor of S8 _dd_metrics is total_pips / abs_dd. | `test_dd_metrics_hand_calculated` |
-| recovery_months of S8 _dd_metrics is abs_dd / (the average pips of profitable months). | `test_dd_metrics_hand_calculated` |
-| abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips. | `test_dd_metrics_no_drawdown_gives_infinite_recovery_factor` |
+| abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips, rounded to 1 decimal place. | `test_dd_metrics_hand_calculated` |
+| recovery_factor of S8 _dd_metrics is total_pips / abs_dd, rounded to 2 decimal places. | `test_dd_metrics_hand_calculated` |
+| recovery_months of S8 _dd_metrics is abs_dd / (the average pips of profitable months), rounded to 1 decimal place. | `test_dd_metrics_hand_calculated` |
+| abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips, rounded to 1 decimal place. | `test_dd_metrics_no_drawdown_gives_infinite_recovery_factor` |
 | S8 _dd_metrics returns recovery_factor=inf for a series without drawdown. | `test_dd_metrics_no_drawdown_gives_infinite_recovery_factor` |
 | S8 _dd_metrics returns recovery_months=inf for a series with not a single profitable month. | `test_dd_metrics_no_profit_months_gives_infinite_recovery_months` |
 | S8 run prints a message containing Run s7 first if the summary directory does not exist. | `test_run_no_summary_dir_prints_message` |
