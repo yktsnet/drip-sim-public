@@ -22,6 +22,8 @@ def _write(path, df):
     df.to_parquet(path, index=False)
 
 
+# Guarantee: S1c _load_parquet returns None for a file without a close column.
+# Guarantee: S1c _load_parquet prints a message containing missing close column for a file without a close column.
 def test_load_parquet_skips_files_missing_close_column(tmp_path, capsys):
     path = tmp_path / "no_close.parquet"
     pd.DataFrame({"open": [1.0, 2.0]}).to_parquet(path, index=False)
@@ -30,6 +32,8 @@ def test_load_parquet_skips_files_missing_close_column(tmp_path, capsys):
     assert "missing close column" in capsys.readouterr().out
 
 
+# Guarantee: S1c _enrich_file computes the missing feature columns and writes them to the file.
+# Guarantee: S1c _enrich_file returns the number of columns added.
 def test_enrich_file_adds_missing_feature_columns(tmp_path):
     path = tmp_path / "01.parquet"
     _write(path, _bars())
@@ -42,6 +46,7 @@ def test_enrich_file_adds_missing_feature_columns(tmp_path):
     assert "pivot_p" in out.columns  # time_utc present -> daily features included
 
 
+# Guarantee: S1c _enrich_file adds nothing to a file that has all the feature columns and returns 0.
 def test_enrich_file_is_idempotent(tmp_path):
     path = tmp_path / "01.parquet"
     _write(path, _bars())
@@ -50,6 +55,7 @@ def test_enrich_file_is_idempotent(tmp_path):
     assert added_second == 0
 
 
+# Guarantee: S1c _enrich_file does not corrupt the original file even if an exception occurs during writing.
 def test_enrich_file_write_failure_leaves_original_file_untouched(monkeypatch, tmp_path):
     """_enrich_fileは.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）ため、
     書き込み中に例外が起きても元のファイルは壊れた状態で残らない。"""
@@ -68,6 +74,7 @@ def test_enrich_file_write_failure_leaves_original_file_untouched(monkeypatch, t
     assert path.read_bytes() == original_bytes
 
 
+# Guarantee: S1c _enrich_file converts time_utc to datetime before computing, even if it is stored as integer milliseconds.
 def test_enrich_file_converts_int_ms_time_utc(tmp_path):
     path = tmp_path / "01.parquet"
     df = _bars()
@@ -92,6 +99,7 @@ def test_main_year_filter_processes_only_matching_year(monkeypatch, tmp_path, ca
     assert "files=1" in out
 
 
+# Guarantee: S1c main processes the files of all years if --year is not specified.
 def test_main_default_processes_all_years(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data"
@@ -114,6 +122,10 @@ def _use_registry(monkeypatch, tmp_path, names):
     monkeypatch.setattr(s1c, "get_import_root", lambda: import_root)
 
 
+# Guarantee: S1c _enrich_file computes the missing feature columns and writes them to the file.
+# Guarantee: S1c _enrich_file returns the number of columns added.
+# Guarantee: S1c _enrich_file bakes in the columns listed in precompute of import/feature_registry.yaml.
+# Guarantee: S1c _enrich_file does not add a column that is not in the registry, even if compute_all computes it.
 def test_enrich_file_adds_only_columns_listed_in_registry(monkeypatch, tmp_path):
     _use_registry(monkeypatch, tmp_path, ["rsi14", "ema9"])
     path = tmp_path / "01.parquet"
@@ -127,6 +139,8 @@ def test_enrich_file_adds_only_columns_listed_in_registry(monkeypatch, tmp_path)
     assert "pivot_p" not in out.columns
 
 
+# Guarantee: S1c _enrich_file raises RegistryMismatch with a message listing the column names if precompute of the registry has columns that compute_all does not compute.
+# Guarantee: S1c _enrich_file does not rewrite the file when it raises RegistryMismatch.
 def test_enrich_file_fails_naming_registry_columns_compute_all_lacks(monkeypatch, tmp_path):
     _use_registry(monkeypatch, tmp_path, ["rsi14", "no_such_feature", "another_missing"])
     path = tmp_path / "01.parquet"
@@ -141,6 +155,8 @@ def test_enrich_file_fails_naming_registry_columns_compute_all_lacks(monkeypatch
     assert path.read_bytes() == original
 
 
+# Guarantee: S1c main exits with an exit code other than 0 if the registry has a column that compute_all does not compute.
+# Guarantee: S1c main writes the column name to stderr if the registry has a column that compute_all does not compute.
 def test_main_exits_nonzero_when_registry_has_unknown_column(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _use_registry(monkeypatch, tmp_path, ["rsi14", "no_such_feature"])
@@ -153,6 +169,7 @@ def test_main_exits_nonzero_when_registry_has_unknown_column(monkeypatch, tmp_pa
     assert "no_such_feature" in capsys.readouterr().err
 
 
+# Guarantee: All columns in precompute of the import/feature_registry.yaml bundled with the repository are computed by compute_all.
 def test_real_registry_columns_are_all_computed_by_compute_all():
     from lib.features import compute_all
 
@@ -161,6 +178,7 @@ def test_real_registry_columns_are_all_computed_by_compute_all():
     assert missing == []
 
 
+# Guarantee: S1c main processes only the files of that year if --year is specified.
 def test_main_year_filter_enriches_only_that_years_files(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data"

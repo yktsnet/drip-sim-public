@@ -5,22 +5,29 @@ import pytest
 import core.s2_gen_strategies as s2
 
 
+# Guarantee: S2 _expand_grid returns the Cartesian product of the parameter grid as a list of dicts.
 def test_expand_grid_cartesian_product():
     out = s2._expand_grid({"a": [1, 2], "b": [10]})
     assert out == [{"a": 1, "b": 10}, {"a": 2, "b": 10}]
 
 
+# Guarantee: S2 _make_slug builds the slug with the keys arranged in sorted order.
+# Guarantee: S2 _vstr returns a string with the decimal point of a floating-point number replaced by p (2.0 → "2p0", 1.25 → "1p25").
 def test_make_slug_sorts_keys_and_formats_floats():
     slug = s2._make_slug({"b": 1.5, "a": 20})
     assert slug == "a20_b1p5"
 
 
+# Guarantee: S2 _vstr returns a string with the decimal point of a floating-point number replaced by p (2.0 → "2p0", 1.25 → "1p25").
+# Guarantee: S2 _vstr converts an integer to a string as is.
 def test_vstr_formats_float_without_trailing_zeros():
     assert s2._vstr(2.0) == "2p0"
     assert s2._vstr(1.25) == "1p25"
     assert s2._vstr(14) == "14"
 
 
+# Guarantee: S2 main expands PARAMS_GRID of the template.py of each kind in strategies_md/ and generates strategies/<kind>/<slug>.py for each combination.
+# Guarantee: S2 main writes SLUG and PARAMS into the generated files.
 def test_main_generates_one_file_per_grid_combo(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     s2.main()
@@ -39,6 +46,7 @@ def test_main_generates_one_file_per_grid_combo(monkeypatch, tmp_path, capsys):
     assert "PARAMS = " in sample
 
 
+# Guarantee: S2 main does not regenerate existing files when rerun with the same input (created=0, kept=N, updated=0, deleted=0).
 def test_main_second_run_keeps_everything(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     s2.main()
@@ -51,6 +59,7 @@ def test_main_second_run_keeps_everything(monkeypatch, tmp_path, capsys):
     assert "deleted=0" in out
 
 
+# Guarantee: S2 main deletes files that are no longer to be generated (including ones placed by hand).
 def test_main_deletes_stray_files_not_in_desired_set(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     s2.main()
@@ -66,6 +75,7 @@ def test_main_deletes_stray_files_not_in_desired_set(monkeypatch, tmp_path, caps
     assert not stray.exists()
 
 
+# Guarantee: S2 main does not corrupt an existing strategy file even if an exception occurs during writing.
 def test_main_write_failure_leaves_existing_strategy_file_untouched(monkeypatch, tmp_path):
     """main()は.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）ため、
     書き込み中に例外が起きても既存の戦略ファイルは壊れた状態で残らない。"""
@@ -88,6 +98,7 @@ def test_main_write_failure_leaves_existing_strategy_file_untouched(monkeypatch,
     assert target.read_text() == stale_content
 
 
+# Guarantee: S2 main does not generate combinations whose required features are not in feature_registry.yaml.
 def test_main_skips_combos_with_missing_required_features(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
