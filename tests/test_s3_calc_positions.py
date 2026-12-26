@@ -37,23 +37,29 @@ PARAMS = {"rsi_period": 14}
 '''
 
 
+# Guarantee: S3 _filter_recent_months returns the most recent n items from the end of the list of monthly files.
+# Guarantee: S3 _filter_recent_months returns all items if n is greater than or equal to the total number.
 def test_filter_recent_months_keeps_last_n():
     files = [Path(f"{i}.parquet") for i in range(5)]
     assert s3._filter_recent_months(files, 2) == files[-2:]
     assert s3._filter_recent_months(files, 10) == files
 
 
+# Guarantee: S3 _load_ban_set returns an empty set if the file does not exist, and prints a message containing not found.
 def test_load_ban_set_missing_file_returns_empty(tmp_path, capsys):
     result = s3._load_ban_set(str(tmp_path / "nope.yaml"))
     assert result == set()
     assert "not found" in capsys.readouterr().out
 
 
+# Guarantee: S3 _load_ban_set returns an empty set for None and for an empty string.
 def test_load_ban_set_no_path_returns_empty():
     assert s3._load_ban_set(None) == set()
     assert s3._load_ban_set("") == set()
 
 
+# Guarantee: S3 _load_ban_set reads each row of entries in the Ban yaml as a pair of id (or tid) and slug.
+# Guarantee: S3 _load_ban_set ignores rows without slug.
 def test_load_ban_set_parses_entries(tmp_path):
     ban_path = tmp_path / "ban.yaml"
     ban_path.write_text(yaml.dump({
@@ -67,12 +73,14 @@ def test_load_ban_set_parses_entries(tmp_path):
     assert result == {("rsi_zone", "a"), ("rsi_zone", "b")}
 
 
+# Guarantee: S3 _add_session_column fills the session column with empty strings if there is no time_utc column.
 def test_add_session_column_without_time_utc_is_empty_string():
     df = pd.DataFrame({"close": [1.0, 2.0]})
     out = s3._add_session_column(df)
     assert (out["session"] == "").all()
 
 
+# Guarantee: S3 _add_session_column puts TYO or LON in the session column according to the time of time_utc.
 def test_add_session_column_assigns_expected_sessions():
     times = pd.to_datetime(["2026-01-05T03:00:00Z", "2026-01-05T10:00:00Z"])
     df = pd.DataFrame({"time_utc": times})
@@ -80,12 +88,17 @@ def test_add_session_column_assigns_expected_sessions():
     assert list(out["session"]) == ["TYO", "LON"]
 
 
+# Guarantee: S3 _out_path builds the path <root>/<kind>/<slug>/year=<year>/<MM>.parquet.
+# Guarantee: S3 _parse_year_month extracts an integer tuple (year, month) from a year=<year>/<MM>.parquet path.
 def test_out_path_and_parse_year_month_roundtrip(tmp_path):
     out = s3._out_path(tmp_path, "rsi_zone", "a20", 2026, 3)
     assert out == tmp_path / "rsi_zone" / "a20" / "year=2026" / "03.parquet"
     assert s3._parse_year_month(Path("root/year=2026/03.parquet")) == (2026, 3)
 
 
+# Guarantee: S3 _jobs uses a numeric string as that number of jobs.
+# Guarantee: S3 _jobs returns a number of jobs of 1 or more for "auto".
+# Guarantee: S3 _jobs returns a number of jobs of 1 or more without raising an exception even for a non-numeric string.
 def test_jobs_auto_and_explicit_and_invalid(monkeypatch):
     monkeypatch.delenv("ENTRY_JOBS", raising=False)
     assert s3._jobs("auto") >= 1
@@ -93,6 +106,7 @@ def test_jobs_auto_and_explicit_and_invalid(monkeypatch):
     assert s3._jobs("not-a-number") >= 1  # falls back to cpu_count
 
 
+# Guarantee: S3 _process_strategy_month writes to the output file only the rows of the strategy result where entry_flag is set.
 def test_process_strategy_month_writes_only_entry_flag_rows(tmp_path):
     strategy_path = tmp_path / "a20.py"
     strategy_path.write_text(STRATEGY_SRC)
@@ -108,6 +122,7 @@ def test_process_strategy_month_writes_only_entry_flag_rows(tmp_path):
     assert set(result["side"]) <= {"BUY"}
 
 
+# Guarantee: S3 _process_strategy_month, when entry_interval_min is specified, keeps only bars whose minute is a multiple of it.
 def test_process_strategy_month_entry_interval_filters_minutes(tmp_path):
     strategy_path = tmp_path / "a20.py"
     strategy_path.write_text(STRATEGY_SRC)
@@ -122,6 +137,7 @@ def test_process_strategy_month_entry_interval_filters_minutes(tmp_path):
         assert (result["time_utc"].dt.minute % 30 == 0).all()
 
 
+# Guarantee: S3 _process_strategy_month skips the computation and returns False if the output is newer than the inputs and the entry_interval_min used to create the output is the same as the current one.
 def test_process_strategy_month_skips_when_output_is_fresh(tmp_path):
     strategy_path = tmp_path / "a20.py"
     strategy_path.write_text(STRATEGY_SRC)
@@ -145,6 +161,9 @@ def _fresh_inputs(tmp_path):
     return strategy_path, parquet_path, tmp_path / "out.parquet"
 
 
+# Guarantee: S3 _process_strategy_month, when entry_interval_min is specified, keeps only bars whose minute is a multiple of it.
+# Guarantee: S3 _process_strategy_month skips the computation and returns False if the output is newer than the inputs and the entry_interval_min used to create the output is the same as the current one.
+# Guarantee: S3 _process_strategy_month recomputes if the entry_interval_min used to create the output differs from the current one, even if the output is newer than the inputs.
 def test_process_strategy_month_recomputes_when_entry_interval_changes(tmp_path):
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
 
@@ -161,6 +180,7 @@ def test_process_strategy_month_recomputes_when_entry_interval_changes(tmp_path)
     assert s3._process_strategy_month(strategy_path, parquet_path, out_path, entry_interval_min=30) is False
 
 
+# Guarantee: S3 _process_strategy_month recomputes an output that does not record the entry_interval_min used to create it.
 def test_process_strategy_month_recomputes_output_without_recorded_interval(tmp_path):
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
     # この変更より前に作った出力: 間隔を残していない
@@ -172,6 +192,7 @@ def test_process_strategy_month_recomputes_output_without_recorded_interval(tmp_
     assert len(pd.read_parquet(out_path)) > 1
 
 
+# Guarantee: S3 _process_strategy_month deletes the previously created output if not a single entry remains after recomputing.
 def test_process_strategy_month_removes_stale_output_when_no_entry_remains(tmp_path):
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
     assert s3._process_strategy_month(strategy_path, parquet_path, out_path, entry_interval_min=5) is True
@@ -183,6 +204,7 @@ def test_process_strategy_month_removes_stale_output_when_no_entry_remains(tmp_p
     assert not out_path.exists()
 
 
+# Guarantee: S3 _process_strategy_month does not corrupt the existing output even if an exception occurs during writing.
 def test_process_strategy_month_write_failure_leaves_existing_output_untouched(monkeypatch, tmp_path):
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
     assert s3._process_strategy_month(strategy_path, parquet_path, out_path, entry_interval_min=5) is True
@@ -195,6 +217,7 @@ def test_process_strategy_month_write_failure_leaves_existing_output_untouched(m
     assert out_path.read_bytes() == original
 
 
+# Guarantee: S3 _process_strategy_month writes an output with the 3 columns entry_flag, buy_sell and trend_dir also for a strategy generated from the bundled strategies_md/oscillator/rsi_zone/template.py.
 def test_process_strategy_month_honors_real_rsi_zone_template_contract(monkeypatch, tmp_path):
     """実在するstrategies_md/oscillator/rsi_zone/template.pyがS2で生成され、S3を通した際に
     apply_entry_flagの3カラム契約(entry_flag/buy_sell/trend_dir, conventions.md)を満たすこと。"""
@@ -226,6 +249,7 @@ def test_process_strategy_month_honors_real_rsi_zone_template_contract(monkeypat
     assert (result.loc[result["buy_sell"] == "BUY", "trend_dir"] == "DOWN").all()
 
 
+# Guarantee: S3 run writes positions/<kind>/<slug>/year=<year>/<MM>.parquet for each target month and strategy.
 def test_run_end_to_end_writes_positions(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.setenv("ENTRY_INTERVAL_MIN", "0")
@@ -264,6 +288,7 @@ def _setup_s3_run(monkeypatch, tmp_path):
     (strategies_root / "a20.py").write_text(STRATEGY_SRC)
 
 
+# Guarantee: S3 run does not apply a Ban file automatically even if there is one in ban/.
 def test_run_does_not_auto_apply_latest_ban_file(monkeypatch, tmp_path):
     _setup_s3_run(monkeypatch, tmp_path)
     ban_dir = tmp_path / "ban"
@@ -277,6 +302,7 @@ def test_run_does_not_auto_apply_latest_ban_file(monkeypatch, tmp_path):
     assert (tmp_path / "positions" / "rsi_zone" / "a20" / "year=2026" / "01.parquet").exists()
 
 
+# Guarantee: S3 run does not compute the strategies of a Ban file specified explicitly with --ban-file.
 def test_run_applies_explicit_ban_file(monkeypatch, tmp_path):
     _setup_s3_run(monkeypatch, tmp_path)
     ban_path = tmp_path / "my_ban.yaml"
@@ -287,12 +313,14 @@ def test_run_applies_explicit_ban_file(monkeypatch, tmp_path):
     assert not (tmp_path / "positions" / "rsi_zone" / "a20").exists()
 
 
+# Guarantee: S3 _add_session_column puts NYC for the NYC time range.
 def test_add_session_column_assigns_nyc():
     df = pd.DataFrame({"time_utc": pd.to_datetime(["2026-01-05T14:00:00Z"])})
     out = s3._add_session_column(df)
     assert list(out["session"]) == ["NYC"]
 
 
+# Guarantee: S3 _jobs returns the CPU count when unspecified and when the value is not numeric.
 def test_jobs_unset_and_invalid_return_cpu_count(monkeypatch):
     monkeypatch.delenv("ENTRY_JOBS", raising=False)
     monkeypatch.setattr(s3.os, "cpu_count", lambda: 7)
@@ -300,6 +328,7 @@ def test_jobs_unset_and_invalid_return_cpu_count(monkeypatch):
     assert s3._jobs("not-a-number") == 7
 
 
+# Guarantee: S3 run reflects the entry_interval setting.
 def test_run_applies_entry_interval(monkeypatch, tmp_path):
     _setup_s3_run(monkeypatch, tmp_path)
     s3.run(s3.argparse.Namespace(months_limit=None, ban_file=None, jobs="1", entry_interval=30))
@@ -309,6 +338,7 @@ def test_run_applies_entry_interval(monkeypatch, tmp_path):
     assert (pd.to_datetime(result["time_utc"]).dt.minute % 30 == 0).all()
 
 
+# Guarantee: S3 run applies the Ban file specified by the environment variable S3_BAN_FILE.
 def test_run_applies_ban_file_from_env(monkeypatch, tmp_path):
     _setup_s3_run(monkeypatch, tmp_path)
     ban_path = tmp_path / "env_ban.yaml"

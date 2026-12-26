@@ -1,6 +1,7 @@
 import lib.feature_registry as feature_registry
 
 
+# Guarantee: load_feature_registry(path) returns with any missing key filled in as an empty list if either precompute or runtime_only is absent.
 def test_load_feature_registry_fills_missing_sections(tmp_path):
     p = tmp_path / "registry.yaml"
     p.write_text("precompute:\n  - name: rsi14\n", encoding="utf-8")
@@ -9,6 +10,7 @@ def test_load_feature_registry_fills_missing_sections(tmp_path):
     assert data["runtime_only"] == []
 
 
+# Guarantee: available_feature_names(path) returns the set combining the feature names of precompute and runtime_only.
 def test_available_feature_names_union_of_both_sections(tmp_path):
     p = tmp_path / "registry.yaml"
     p.write_text(
@@ -23,12 +25,14 @@ def test_available_feature_names_union_of_both_sections(tmp_path):
     assert names == {"rsi14", "ema9", "session"}
 
 
+# Guarantee: available_feature_names(path) ignores a name that is an empty string.
 def test_available_feature_names_ignores_blank_names(tmp_path):
     p = tmp_path / "registry.yaml"
     p.write_text("precompute:\n  - name: ''\n  - name: rsi14\n", encoding="utf-8")
     assert feature_registry.available_feature_names(p) == {"rsi14"}
 
 
+# Guarantee: available_feature_names(path) also accepts a list whose elements are plain strings.
 def test_available_feature_names_accepts_plain_string_list(tmp_path):
     """import/feature_registry.yamlの実フォーマット(素の文字列リスト)を受け付けること。"""
     p = tmp_path / "registry.yaml"
@@ -36,6 +40,7 @@ def test_available_feature_names_accepts_plain_string_list(tmp_path):
     assert feature_registry.available_feature_names(p) == {"rsi14", "ema9"}
 
 
+# Guarantee: precompute_specs(path) returns each row of precompute as a dict as is, including the fields other than name.
 def test_precompute_specs_returns_raw_rows(tmp_path):
     p = tmp_path / "registry.yaml"
     p.write_text("precompute:\n  - name: rsi14\n    period: 14\n", encoding="utf-8")

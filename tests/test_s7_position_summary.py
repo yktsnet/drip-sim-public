@@ -6,19 +6,23 @@ import pytest
 import core.s7_position_summary as s7
 
 
+# Guarantee: S7 _r2 rounds a value to 2 decimal places.
 def test_r2_rounds_to_two_decimals():
     assert s7._r2(1.23456) == 1.23
 
 
+# Guarantee: S7 _r2 returns None as is.
 def test_r2_none_passthrough():
     assert s7._r2(None) is None
 
 
+# Guarantee: S7 _r2 converts NaN and inf to None.
 def test_r2_nan_and_inf_become_none():
     assert s7._r2(float("nan")) is None
     assert s7._r2(float("inf")) is None
 
 
+# Guarantee: S7 _quarter converts a month (1 to 12) to a quarter (1 to 4).
 def test_quarter_mapping():
     assert s7._quarter(1) == 1
     assert s7._quarter(3) == 1
@@ -26,6 +30,7 @@ def test_quarter_mapping():
     assert s7._quarter(12) == 4
 
 
+# Guarantee: S7 _bars_in_window counts the bars before UTC 17:00.
 def test_bars_in_window_counts_hours_before_eod(tmp_path):
     times = pd.to_datetime([
         "2026-01-05T05:00:00Z", "2026-01-05T16:59:00Z", "2026-01-05T18:00:00Z",
@@ -35,6 +40,7 @@ def test_bars_in_window_counts_hours_before_eod(tmp_path):
     assert s7._bars_in_window(path) == 2
 
 
+# Guarantee: S7 run prints a message containing pos_events/ not found if pos_events/ does not exist.
 def test_run_no_pos_events_prints_message(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     s7.run()
@@ -47,6 +53,13 @@ def _write_events(root, tid, slug, year, month, records):
     pd.DataFrame(records).to_parquet(d / f"{month:02d}.parquet", index=False)
 
 
+# Guarantee: S7 run writes monthly, quarterly and yearly CSVs to summary/all/<year>/.
+# Guarantee: The monthly entries_total of S7 run is the number of rows other than open.
+# Guarantee: The monthly pips_sum_total of S7 run is the sum of pips_net.
+# Guarantee: The monthly pips_avg_per_entry of S7 run is the average pips_net per entry.
+# Guarantee: The monthly bars5m_total of S7 run is the number of bars before UTC 17:00.
+# Guarantee: The monthly entry_rate of S7 run is entries_total / bars5m_total.
+# Guarantee: pips_sq_sum_total of S7 run is the sum of the squares of pips_net of closes, and is not rounded.
 def test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
@@ -87,6 +100,7 @@ def test_run_produces_monthly_quarterly_yearly_csv_with_correct_aggregates(monke
     assert yearly.iloc[0]["pips_sq_sum_total"] == 116.0
 
 
+# Guarantee: S7 run skips files without a type column and files without close rows, and prints a message containing no records found.
 def test_run_skips_files_without_type_column_or_empty_close(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data" / "year=2026"
@@ -102,6 +116,8 @@ def test_run_skips_files_without_type_column_or_empty_close(monkeypatch, tmp_pat
     assert "no records found" in capsys.readouterr().out
 
 
+# Guarantee: pips_sq_sum_total of S7 run is the sum of the squares of pips_net of closes, and is not rounded.
+# Guarantee: The quarterly and yearly pips_sq_sum_total of S7 run is the sum of the monthly values.
 def test_run_pips_sq_sum_total_is_not_rounded_and_sums_across_months(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data" / "year=2026"
@@ -132,6 +148,8 @@ def test_run_pips_sq_sum_total_is_not_rounded_and_sums_across_months(monkeypatch
     assert quarterly.loc[2, "pips_sq_sum_total"] == pytest.approx(0.01, abs=1e-12)
 
 
+# Guarantee: The quarterly and yearly entries_total, pips_sum_total and bars5m_total of S7 run are the sums of the monthly values.
+# Guarantee: The quarterly and yearly pips_avg_per_entry of S7 run is pips_sum_total / entries_total, and entry_rate is entries_total / bars5m_total.
 def test_run_quarterly_and_yearly_aggregate_all_columns(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     parquet_root = tmp_path / "parquet_data" / "year=2026"

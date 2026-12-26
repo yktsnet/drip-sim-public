@@ -7,23 +7,30 @@ import pytest
 import core.s5_position_engine as s5
 
 
+# Guarantee: S5 _hm converts "HH:MM" to minutes from 0:00.
 def test_hm_parses_hhmm():
     assert s5._hm("07:30") == 7 * 60 + 30
 
 
+# Guarantee: S5 _hm converts the time of an ISO datetime (T-separated or space-separated) to minutes from 0:00.
 def test_hm_parses_iso_timestamp_with_t_separator():
     assert s5._hm("2026-01-05T13:05:00Z") == 13 * 60 + 5
 
 
+# Guarantee: S5 _hm converts the time of an ISO datetime (T-separated or space-separated) to minutes from 0:00.
 def test_hm_parses_iso_timestamp_with_space_separator():
     assert s5._hm("2026-01-05 09:00:00") == 9 * 60
 
 
+# Guarantee: S5 _hm returns None for None and for an empty string.
 def test_hm_none_or_empty_returns_none():
     assert s5._hm(None) is None
     assert s5._hm("") is None
 
 
+# Guarantee: S5 _fv returns the default value if there is no setting value.
+# Guarantee: S5 _fv returns the default value without raising an exception if the setting value cannot be read as a number.
+# Guarantee: S5 _iv returns the default value if there is no setting value.
 def test_fv_iv_defaults_and_fallback():
     assert s5._fv({}, "X", 1.5) == 1.5
     assert s5._fv({"X": "3.5"}, "X", 1.0) == 3.5
@@ -39,6 +46,7 @@ def _row(t, o, h, l, c, entry_flag=0, side="", own=1):
     }
 
 
+# Guarantee: S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS.
 def test_build_positions_opens_then_hits_tp():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "10", "RR_SL_PIPS": "5", "LOT_PER_ENTRY": "0.1", "MAX_ENTRIES_PER_STRAT": "3"}
     rows = [
@@ -54,6 +62,7 @@ def test_build_positions_opens_then_hits_tp():
     assert close["side"] == "BUY"
 
 
+# Guarantee: S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS.
 def test_build_positions_hits_sl():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "10", "RR_SL_PIPS": "5"}
     rows = [
@@ -67,6 +76,7 @@ def test_build_positions_hits_sl():
     assert close["side"] == "SELL"
 
 
+# Guarantee: S5 _build_positions closes open positions with abnormal="EOD" when EOD_UTC is reached.
 def test_build_positions_eod_forces_close():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "50", "RR_SL_PIPS": "50", "EOD_UTC": "17:00"}
     rows = [
@@ -79,6 +89,7 @@ def test_build_positions_eod_forces_close():
     assert "EOD" in aborts
 
 
+# Guarantee: S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS or more.
 def test_build_positions_spark_blocks_forward_entries():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "50", "RR_SL_PIPS": "50", "ABN_BURST_HL_PIPS": "5", "ABN_FORWARD_BLOCK_BARS": "2"}
     rows = [
@@ -90,6 +101,7 @@ def test_build_positions_spark_blocks_forward_entries():
     assert all(o["type"] != "open" for o in out)  # blocked, never opened
 
 
+# Guarantee: S5 _build_positions does not open positions beyond MAX_ENTRIES_PER_STRAT.
 def test_build_positions_max_entries_per_strat_caps_opens():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "50", "RR_SL_PIPS": "50", "MAX_ENTRIES_PER_STRAT": "1"}
     rows = [
@@ -103,6 +115,7 @@ def test_build_positions_max_entries_per_strat_caps_opens():
     assert len(opens) == 1
 
 
+# Guarantee: S5 _process_one writes pos_events/<kind>/<slug>/year=<year>/<MM>.parquet and returns "wrote" if the month's parquet and the signal file are both present.
 def test_process_one_writes_events_parquet(tmp_path):
     parquet_root = tmp_path / "parquet_data"
     positions_root = tmp_path / "positions"
@@ -134,6 +147,7 @@ def test_process_one_writes_events_parquet(tmp_path):
     assert (df["type"] == "open").any()
 
 
+# Guarantee: S5 _process_one returns "skipped" if an input file is missing.
 def test_process_one_skips_when_inputs_missing(tmp_path):
     result = s5._process_one(
         "rsi_zone", "a20", 2026, 1,
@@ -142,6 +156,7 @@ def test_process_one_skips_when_inputs_missing(tmp_path):
     assert result == "skipped"
 
 
+# Guarantee: S5 run processes all strategies and all months and writes event files to pos_events/.
 def test_run_end_to_end(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.setattr(s5.concurrent.futures, "ProcessPoolExecutor", concurrent.futures.ThreadPoolExecutor)
@@ -196,12 +211,14 @@ def _process(tmp_path, env):
     return s5._process_one("rsi_zone", "a20", 2026, 1, *roots, env)
 
 
+# Guarantee: S5 _process_one returns "skipped" if the output is newer than the inputs and the trade arguments used to create the output (PIP_SIZE, RR_TP_PIPS, RR_SL_PIPS, LOT_PER_ENTRY, MAX_ENTRIES_PER_STRAT, ABN_BURST_HL_PIPS, ABN_FORWARD_BLOCK_BARS, EOD_UTC) are all the same as the current ones.
 def test_process_one_skips_when_fresh_and_trade_args_unchanged(tmp_path):
     env = {"RR_TP_PIPS": "50", "RR_SL_PIPS": "50"}
     assert _process(tmp_path, env) == "wrote"
     assert _process(tmp_path, env) == "skipped"
 
 
+# Guarantee: S5 _process_one recomputes if any of the trade arguments differs from the current one, even if the output is newer than the inputs.
 @pytest.mark.parametrize("changed", [
     {"PIP_SIZE": "0.1"},
     {"RR_TP_PIPS": "40"},
@@ -218,6 +235,7 @@ def test_process_one_recomputes_when_any_trade_arg_changes(tmp_path, changed):
     assert _process(tmp_path, {**base, **changed}) == "wrote"
 
 
+# Guarantee: S5 _process_one recomputes an output that does not record the trade arguments used to create it.
 def test_process_one_recomputes_output_without_recorded_args(tmp_path):
     parquet_root, positions_root, events_root = _setup_month(tmp_path)
     out_path = events_root / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
@@ -229,6 +247,7 @@ def test_process_one_recomputes_output_without_recorded_args(tmp_path):
     assert "close_price" in pd.read_parquet(out_path).columns
 
 
+# Guarantee: S5 _process_one deletes the previously created output if there is not a single event after recomputing.
 def test_process_one_removes_stale_output_when_no_event_remains(tmp_path):
     assert _process(tmp_path, {"RR_TP_PIPS": "50", "RR_SL_PIPS": "50"}) == "wrote"
     out_path = tmp_path / "pos_events" / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
@@ -239,6 +258,7 @@ def test_process_one_removes_stale_output_when_no_event_remains(tmp_path):
     assert not out_path.exists()
 
 
+# Guarantee: S5 _process_one returns "error" and does not corrupt the existing output if an exception occurs during writing.
 def test_process_one_write_failure_leaves_existing_output_untouched(monkeypatch, tmp_path):
     env = {"RR_TP_PIPS": "50", "RR_SL_PIPS": "50"}
     assert _process(tmp_path, env) == "wrote"
@@ -252,6 +272,7 @@ def test_process_one_write_failure_leaves_existing_output_untouched(monkeypatch,
     assert out_path.read_bytes() == original
 
 
+# Guarantee: When S6 _process_one is applied without arguments to an event file that S5 produced with RR_TP_PIPS=40, pips_net of the row closed by TP is 40 − 0.3 (the default spread).
 def test_s5_tp_40_then_s6_without_args_gives_40_minus_spread(tmp_path):
     import core.s6_position_pips as s6
 
@@ -273,6 +294,7 @@ def test_s5_tp_40_then_s6_without_args_gives_40_minus_spread(tmp_path):
     assert tp["pips_net"].iloc[0] == pytest.approx(40 - 0.3)
 
 
+# Guarantee: S5 _build_positions opens on the bar after the bar where entry_flag is set.
 def test_build_positions_opens_on_bar_after_entry_flag():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "50", "RR_SL_PIPS": "50"}
     rows = [
@@ -286,5 +308,6 @@ def test_build_positions_opens_on_bar_after_entry_flag():
     assert opens[0]["entry"] == 100.03
 
 
+# Guarantee: S5 _iv returns the default value if the setting value cannot be read as a number.
 def test_iv_returns_default_for_non_numeric():
     assert s5._iv({"X": "bad"}, "X", 4) == 4

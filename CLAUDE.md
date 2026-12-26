@@ -19,6 +19,14 @@
 - パイプライン本体(`core/`, `lib/`, `bt.py`)は個々の戦略kindの中身をimportしない（`s2_gen_strategies`が`template.py`を動的に読み込む一方向依存）。
 - ファイル書き込みはatomic。パス解決は`lib/env_paths`経由でハードコード禁止。詳細はREADME.md「Scope」に従う。
 
+## 保証
+
+`lib/`・`core/`・`bt.py` の関数と CLI、書き出すファイル（parquet・yaml・csv）の列と値が約束することは、守るテストの直前に `# Guarantee: <英文1文>` で書く。外から観測できない内部の処理（テストが直接呼んでいても）、対話メニューの見た目、手で確かめる操作は保証にしない。
+
+- 保証を足す・変える・消す前に、英文と日本語訳を Issue の保証節に置き、user の承認を受ける
+- コメントを直したら `python3 .claude/scripts/guarantees.py list --write` で `docs/guarantees.md` を書き出す。手で直さない
+- commit の前に `python3 .claude/scripts/guarantees.py changed` を実行し、承認していない既存の保証が出たら user に聞く
+
 ## Commands
 
 ```bash

@@ -46,6 +46,13 @@ def _basic_monthly(root):
     _write_monthly(root, rows)
 
 
+# Guarantee: The selection eval run writes one row per rank_by_*.csv in rank/all/snapshots/<M>/ to rank/all/eval/selection_eval.csv.
+# Guarantee: The columns of selection_eval.csv are snapshot, rank_file, n_universe, n_selected, univ_mean_pips, sel_mean_pips, sel_minus_univ, topk_mean_pips, topk_hit_rate and rank_corr.
+# Guarantee: The universe of the selection eval (n_universe, univ_mean_pips) is the candidates that appeared at least once in the monthly data up to and including M.
+# Guarantee: The selection eval counts candidates without a row in M+1 as 0 pips.
+# Guarantee: sel_mean_pips of the selection eval is the average of pips_sum_total in M+1 over all rows of the rank file.
+# Guarantee: topk_mean_pips of the selection eval is the average of pips_sum_total in M+1 over the top K rows.
+# Guarantee: rank_corr of the selection eval is the Spearman correlation between the rank of the selected candidates and pips_sum_total in M+1, and is positive if better ranks earned more.
 def test_hand_calculated_row(data):
     _basic_monthly(data)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
@@ -68,6 +75,7 @@ def test_hand_calculated_row(data):
     assert row["rank_corr"] == pytest.approx(1.0)
 
 
+# Guarantee: The selection eval counts candidates without a row in M+1 as 0 pips.
 def test_universe_counts_missing_next_month_as_zero_pips(data):
     _basic_monthly(data)
     # e は 2 月に行が無い → 0。選ばれても 0 として平均に入る
@@ -79,6 +87,7 @@ def test_universe_counts_missing_next_month_as_zero_pips(data):
     assert row["sel_mean_pips"] == pytest.approx((0 + 20 - 15) / 3)
 
 
+# Guarantee: topk_hit_rate of the selection eval is the share of the top K rows whose pips_sum_total in M+1 is greater than 0.
 def test_topk_hit_rate_counts_only_strictly_positive(data):
     _basic_monthly(data)
     # d=20(>0), c=0(not >0), b=-5, a=10
@@ -91,6 +100,7 @@ def test_topk_hit_rate_counts_only_strictly_positive(data):
     assert row["topk_mean_pips"] == pytest.approx((20 + 0 - 5) / 3)
 
 
+# Guarantee: rank_corr of the selection eval is the Spearman correlation between the rank of the selected candidates and pips_sum_total in M+1, and is positive if better ranks earned more.
 def test_rank_corr_is_negative_when_ranking_inverted(data):
     _basic_monthly(data)
     # 順位が低い（悪い）ほど翌月が良い: f(-15), b(-5), a(10), d(20)
@@ -101,6 +111,7 @@ def test_rank_corr_is_negative_when_ranking_inverted(data):
     assert _out(data).iloc[0]["rank_corr"] == pytest.approx(-1.0)
 
 
+# Guarantee: rank_corr of the selection eval is NaN if there are fewer than 3 selected candidates.
 def test_rank_corr_nan_under_three_selected(data):
     _basic_monthly(data)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a"])
@@ -110,6 +121,7 @@ def test_rank_corr_nan_under_three_selected(data):
     assert math.isnan(_out(data).iloc[0]["rank_corr"])
 
 
+# Guarantee: _spearman of the selection eval uses average ranks for ties, and returns NaN if one side is constant.
 def test_spearman_handles_ties_and_constants():
     # 同順位は平均順位。pips が全て同じなら相関は定義できない
     assert math.isnan(ev._spearman(pd.Series([1, 2, 3]), pd.Series([5.0, 5.0, 5.0])))
@@ -118,6 +130,7 @@ def test_spearman_handles_ties_and_constants():
     assert r == pytest.approx(0.9486832980505138)
 
 
+# Guarantee: The selection eval run does not aggregate snapshots without monthly data for M+1 (monthly_all.csv of S7).
 def test_snapshot_without_next_month_data_is_skipped(data):
     _basic_monthly(data)  # 3 月のデータは無い
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
@@ -128,6 +141,7 @@ def test_snapshot_without_next_month_data_is_skipped(data):
     assert list(_out(data)["snapshot"]) == ["2026-01"]
 
 
+# Guarantee: The selection eval run writes one row per rank_by_*.csv in rank/all/snapshots/<M>/ to rank/all/eval/selection_eval.csv.
 def test_all_rank_files_in_snapshot_are_evaluated(data):
     _basic_monthly(data)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
@@ -139,6 +153,8 @@ def test_all_rank_files_in_snapshot_are_evaluated(data):
     assert sorted(out["rank_file"]) == ["rank_by_pips_avg", "rank_by_tstat"]
 
 
+# Guarantee: The selection eval run prints to stdout, for each rank file, the number of months aggregated, the mean of sel_minus_univ, the share of months with sel_minus_univ > 0 and the mean of rank_corr.
+# Guarantee: The universe of the selection eval (n_universe, univ_mean_pips) is the candidates that appeared at least once in the monthly data up to and including M.
 def test_summary_printed_per_rank_file(data, capsys):
     rows = [_m(2026, 1, s, 1.0) for s in "abcdef"]
     rows += [_m(2026, 2, "a", 10.0), _m(2026, 2, "b", -5.0), _m(2026, 2, "c", 0.0),
@@ -158,6 +174,7 @@ def test_summary_printed_per_rank_file(data, capsys):
     ) in out
 
 
+# Guarantee: The selection eval run does not read snapshots outside the range of --from YYYY-MM and --until YYYY-MM.
 def test_from_until_limit_snapshot_range_and_do_not_read_outside(data):
     rows = [_m(2025, 12, s, 1.0) for s in "abcdef"]
     rows += [_m(2026, 1, s, 1.0) for s in "abcdef"]
@@ -176,6 +193,7 @@ def test_from_until_limit_snapshot_range_and_do_not_read_outside(data):
     assert list(_out(data)["snapshot"]) == ["2026-01"]
 
 
+# Guarantee: K of the selection eval can be changed with --top, and the default is 10.
 def test_top_defaults_to_10(monkeypatch):
     monkeypatch.setattr(ev.sys, "argv", ["s_selection_eval.py"])
     args = ev.parse_args()
@@ -183,6 +201,9 @@ def test_top_defaults_to_10(monkeypatch):
     assert args.from_month is None and args.until_month is None
 
 
+# Guarantee: sel_mean_pips of the selection eval is the average of pips_sum_total in M+1 over all rows of the rank file.
+# Guarantee: topk_mean_pips of the selection eval is the average of pips_sum_total in M+1 over the top K rows.
+# Guarantee: K of the selection eval can be changed with --top, and the default is 10.
 def test_top_changes_k(data):
     _basic_monthly(data)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
@@ -194,6 +215,7 @@ def test_top_changes_k(data):
     assert row["sel_mean_pips"] == pytest.approx(25 / 3)
 
 
+# Guarantee: The selection eval run prints no snapshots and writes nothing if there are no snapshots.
 def test_no_snapshots_prints_message_and_writes_nothing(data, capsys):
     _basic_monthly(data)
 
@@ -203,6 +225,7 @@ def test_no_snapshots_prints_message_and_writes_nothing(data, capsys):
     assert not (data / "rank" / "all" / "eval" / "selection_eval.csv").exists()
 
 
+# Guarantee: The selection eval run prints a message containing monthly_all.csv and writes nothing if there is no monthly data.
 def test_no_monthly_data_prints_message_and_writes_nothing(data, capsys):
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
 
@@ -212,6 +235,7 @@ def test_no_monthly_data_prints_message_and_writes_nothing(data, capsys):
     assert not (data / "rank" / "all" / "eval" / "selection_eval.csv").exists()
 
 
+# Guarantee: The selection eval run prints Nothing to evaluate and writes nothing if no snapshot has M+1 data.
 def test_no_next_month_for_any_snapshot_prints_message(data, capsys):
     _basic_monthly(data)
     _write_rank(data, "2026-02", "rank_by_pips_avg", ["d", "a", "b"])
@@ -222,6 +246,7 @@ def test_no_next_month_for_any_snapshot_prints_message(data, capsys):
     assert not (data / "rank" / "all" / "eval" / "selection_eval.csv").exists()
 
 
+# Guarantee: The selection eval run does not corrupt the existing selection_eval.csv even if writing fails.
 def test_write_failure_leaves_existing_output_untouched(data, monkeypatch):
     _basic_monthly(data)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
@@ -239,11 +264,13 @@ def test_write_failure_leaves_existing_output_untouched(data, monkeypatch):
     assert out_path.read_text() == "old\n"
 
 
+# Guarantee: _next_month of the selection eval makes the month after December be January of the following year.
 def test_next_month_rolls_over_year():
     assert ev._next_month("2025-12") == "2026-01"
     assert ev._next_month("2026-01") == "2026-02"
 
 
+# Guarantee: _month_arg of the selection eval makes a value not in the form YYYY-MM an argument error.
 def test_month_arg_rejects_malformed():
     with pytest.raises(ev.argparse.ArgumentTypeError):
         ev._month_arg("2026-13")
@@ -252,6 +279,8 @@ def test_month_arg_rejects_malformed():
     assert ev._month_arg("2026-01") == "2026-01"
 
 
+# Guarantee: eval in STAGES of bt points to s_selection_eval.py.
+# Guarantee: eval is in neither PIPELINE_ORDER nor PHASES of bt.
 def test_eval_stage_is_registered_but_outside_pipeline_order():
     import bt
 
@@ -260,6 +289,7 @@ def test_eval_stage_is_registered_but_outside_pipeline_order():
     assert all("eval" not in stages for _, stages in bt.PHASES)
 
 
+# Guarantee: bt eval exits with exit code 0 when there is no data.
 @pytest.mark.parametrize("setup", ["empty", "snapshot_only"])
 def test_bt_eval_exits_0_without_data(tmp_path, setup):
     import os

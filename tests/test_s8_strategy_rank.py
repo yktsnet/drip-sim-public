@@ -7,6 +7,9 @@ import yaml
 import core.s8_strategy_rank as s8
 
 
+# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips.
+# Guarantee: recovery_factor of S8 _dd_metrics is total_pips / abs_dd.
+# Guarantee: recovery_months of S8 _dd_metrics is abs_dd / (the average pips of profitable months).
 def test_dd_metrics_hand_calculated():
     # cumulative: 10, 5, 25, -5, 10  -> peak sequence: 10,10,25,25,25
     # drawdown from peak: 0,5,0,30,15 -> abs_dd = 30
@@ -20,6 +23,8 @@ def test_dd_metrics_hand_calculated():
     assert m["recovery_months"] == round(30.0 / avg_profit, 1)
 
 
+# Guarantee: abs_dd of S8 _dd_metrics is the maximum decline from the peak of cumulative pips.
+# Guarantee: S8 _dd_metrics returns recovery_factor=inf for a series without drawdown.
 def test_dd_metrics_no_drawdown_gives_infinite_recovery_factor():
     pips = pd.Series([1.0, 2.0, 3.0])
     m = s8._dd_metrics(pips)
@@ -27,6 +32,7 @@ def test_dd_metrics_no_drawdown_gives_infinite_recovery_factor():
     assert m["recovery_factor"] == float("inf")
 
 
+# Guarantee: S8 _dd_metrics returns recovery_months=inf for a series with not a single profitable month.
 def test_dd_metrics_no_profit_months_gives_infinite_recovery_months():
     pips = pd.Series([-1.0, -2.0])
     m = s8._dd_metrics(pips)
@@ -39,6 +45,7 @@ def _write_monthly_csv(root, year, rows):
     pd.DataFrame(rows).to_csv(d / "monthly_all.csv", index=False)
 
 
+# Guarantee: S8 run prints a message containing Run s7 first if the summary directory does not exist.
 def test_run_no_summary_dir_prints_message(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     args = s8.argparse.Namespace(rank_months=None, rf_min=None, recovery_months_max=None, min_sig_per_hour=None, as_of=None)
@@ -46,6 +53,7 @@ def test_run_no_summary_dir_prints_message(monkeypatch, tmp_path, capsys):
     assert "Run s7 first" in capsys.readouterr().out
 
 
+# Guarantee: S8 run removes a strategy whose recovery_factor does not reach rf_min from rank_by_pips_avg.csv and puts it in dd_filtered.csv.
 def test_run_ranks_and_filters_by_recovery_factor(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
@@ -79,6 +87,7 @@ def test_run_ranks_and_filters_by_recovery_factor(monkeypatch, tmp_path):
     assert "bad" in set(dd_filtered["slug"])
 
 
+# Guarantee: S8 run removes a strategy whose entry frequency is below min_sig_per_hour from the ranking.
 def test_run_min_sig_per_hour_excludes_low_frequency_strategies(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
@@ -97,6 +106,7 @@ def test_run_min_sig_per_hour_excludes_low_frequency_strategies(monkeypatch, tmp
     assert rank_avg.empty
 
 
+# Guarantee: S8 run, when as-of is specified, does not change rank/all/rank_by_pips_avg.csv and writes the result only to rank/all/snapshots/<as_of>/.
 def test_run_as_of_writes_snapshot_not_latest_rank(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     summary_root = tmp_path / "summary"
@@ -135,6 +145,8 @@ def _write_ban(path, slugs):
     path.write_text(yaml.dump({"entries": [{"id": "rsi_zone", "slug": s} for s in slugs]}))
 
 
+# Guarantee: S8 run, without as-of, reads only the latest entry_ban_all_*.yaml in ban/ (excluding those under ban/asof/) and removes Banned candidates from the ranking.
+# Guarantee: S8 run prints the number removed by Ban.
 def test_run_without_as_of_excludes_latest_ban_file(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -150,6 +162,8 @@ def test_run_without_as_of_excludes_latest_ban_file(monkeypatch, tmp_path, capsy
     assert "ban excluded=1" in capsys.readouterr().out
 
 
+# Guarantee: S8 run prints the number removed by Ban.
+# Guarantee: S8 run, when as-of is specified, reads only ban/asof/<as_of>/entry_ban_all.yaml and removes Banned candidates from the ranking.
 def test_run_as_of_reads_only_that_months_ban_file(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _write_monthly_csv(tmp_path / "summary", 2025, _good_rows("a") + _good_rows("b"))
@@ -164,6 +178,7 @@ def test_run_as_of_reads_only_that_months_ban_file(monkeypatch, tmp_path, capsys
     assert "ban excluded=1" in capsys.readouterr().out
 
 
+# Guarantee: S8 run, if there is no Ban file for the as-of month, removes no candidate without using the latest Ban even if there is one, and prints no ban file found.
 def test_run_without_ban_file_excludes_nobody_and_says_so(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _write_monthly_csv(tmp_path / "summary", 2025, _good_rows("a") + _good_rows("b"))
@@ -177,6 +192,7 @@ def test_run_without_ban_file_excludes_nobody_and_says_so(monkeypatch, tmp_path,
     assert "no ban file found" in capsys.readouterr().out
 
 
+# Guarantee: S8 run does not raise an error even if all candidates are Banned, and writes an empty ranking.
 def test_run_all_candidates_banned_yields_empty_rank(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -212,6 +228,7 @@ def _tstat_summary_rows():
     )
 
 
+# Guarantee: S8 _pips_tstat(n, total, sq_total) returns mean / (unbiased standard deviation / √n).
 def test_pips_tstat_hand_calculated():
     n = pd.Series([4.0])
     t = s8._pips_tstat(n, pd.Series([10.0]), pd.Series([30.0]))
@@ -220,6 +237,8 @@ def test_pips_tstat_hand_calculated():
     assert expected == pytest.approx(3.8730, abs=1e-4)
 
 
+# Guarantee: S8 _pips_tstat returns NaN if n < 2.
+# Guarantee: S8 _pips_tstat returns NaN if the standard deviation is 0.
 def test_pips_tstat_is_nan_for_single_entry_or_zero_deviation():
     t = s8._pips_tstat(
         pd.Series([1.0, 3.0]), pd.Series([5.0, 6.0]), pd.Series([25.0, 12.0])
@@ -227,6 +246,7 @@ def test_pips_tstat_is_nan_for_single_entry_or_zero_deviation():
     assert t.isna().all()
 
 
+# Guarantee: S8 _pips_tstat returns NaN if the variance is 1e-12 times "the larger of the mean of squares and 1" or less, and returns the t value if it is larger than that.
 def test_pips_tstat_keeps_small_but_nonzero_deviation_and_nans_float_noise():
     # 100, 100.001, 100.002: 分散は 1e-6。平均 100.001、SE = 0.001/sqrt(3)
     t = s8._pips_tstat(
@@ -242,6 +262,7 @@ def test_pips_tstat_keeps_small_but_nonzero_deviation_and_nans_float_noise():
     assert noise.isna().all()
 
 
+# Guarantee: S8 _pips_tstat returns NaN if the variance is 1e-12 times "the larger of the mean of squares and 1" or less, and returns the t value if it is larger than that.
 @pytest.mark.parametrize(
     "mean, var, is_nan",
     [
@@ -264,6 +285,10 @@ def test_pips_tstat_nan_threshold_is_1e12_of_max_mean_square_and_one(mean, var, 
     assert bool(t.isna().iloc[0]) is is_nan
 
 
+# Guarantee: S8 run computes pips_tstat for each candidate and writes to rank_by_tstat.csv in descending order of pips_tstat.
+# Guarantee: rank_by_tstat.csv of S8 places candidates whose pips_tstat is NaN at the end.
+# Guarantee: The columns of rank_by_tstat.csv of S8 are the columns of rank_by_pips_avg.csv plus pips_tstat.
+# Guarantee: The order and columns of rank_by_pips_avg.csv of S8 do not change even when t values are written.
 def test_run_writes_rank_by_tstat_sorted_desc_with_nan_last(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -292,6 +317,7 @@ def test_run_writes_rank_by_tstat_sorted_desc_with_nan_last(monkeypatch, tmp_pat
     assert "pips_sq_sum_total" not in avg.columns
 
 
+# Guarantee: The candidates in rank_by_tstat.csv of S8 are the same as the candidates in rank_by_pips_avg.csv that passed Ban, DD filtering and min_sig_per_hour.
 def test_run_tstat_uses_same_candidate_set_after_filters(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -309,6 +335,8 @@ def test_run_tstat_uses_same_candidate_set_after_filters(monkeypatch, tmp_path):
     assert set(tstat["slug"]) == set(avg["slug"]) == {"many", "single", "flat"}
 
 
+# Guarantee: S8 run, when as-of is specified, also writes rank_by_tstat.csv to rank/all/snapshots/<as_of>/, and does not write rank/all/rank_by_tstat.csv.
+# Guarantee: S8 run does not overwrite rank_by_tstat.csv in the snapshot if it already exists.
 def test_run_as_of_writes_tstat_snapshot_and_keeps_existing_one(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _write_monthly_csv(tmp_path / "summary", 2025, _tstat_summary_rows())
@@ -327,6 +355,8 @@ def test_run_as_of_writes_tstat_snapshot_and_keeps_existing_one(monkeypatch, tmp
     assert tstat_snap.read_text() == "sentinel\n"
 
 
+# Guarantee: S8 run does not write rank_by_tstat.csv (including in snapshots) if the monthly CSV has no pips_sq_sum_total, and prints a message saying so.
+# Guarantee: S8 run writes rank_by_pips_avg.csv, rank_by_pips_sum.csv and dd_filtered.csv even without pips_sq_sum_total.
 def test_run_without_pips_sq_sum_total_skips_tstat_but_writes_other_outputs(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -342,6 +372,8 @@ def test_run_without_pips_sq_sum_total_skips_tstat_but_writes_other_outputs(monk
     assert "pips_sq_sum_total" in capsys.readouterr().out
 
 
+# Guarantee: S8 run does not write rank_by_tstat.csv (including in snapshots) if the monthly CSV has no pips_sq_sum_total, and prints a message saying so.
+# Guarantee: S8 run writes rank_by_pips_avg.csv, rank_by_pips_sum.csv and dd_filtered.csv even without pips_sq_sum_total.
 def test_run_without_pips_sq_sum_total_skips_tstat_snapshot(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _write_monthly_csv(tmp_path / "summary", 2025, _good_rows("a"))
@@ -353,6 +385,7 @@ def test_run_without_pips_sq_sum_total_skips_tstat_snapshot(monkeypatch, tmp_pat
     assert not (snap_dir / "rank_by_tstat.csv").exists()
 
 
+# Guarantee: The candidates in rank_by_tstat.csv of S8 are the same as the candidates in rank_by_pips_avg.csv that passed Ban, DD filtering and min_sig_per_hour.
 def test_run_min_sig_per_hour_applies_to_tstat_rank_too(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
@@ -376,6 +409,7 @@ def test_run_min_sig_per_hour_applies_to_tstat_rank_too(monkeypatch, tmp_path):
     assert list(tstat["slug"]) == list(avg["slug"]) == ["often"]
 
 
+# Guarantee: S8 run aggregates only the most recent rank_months months.
 def test_run_aggregates_only_last_rank_months(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     now = datetime.now(timezone.utc)
@@ -401,6 +435,7 @@ def test_run_aggregates_only_last_rank_months(monkeypatch, tmp_path):
     assert rank_sum.iloc[0]["entries_total"] == 60
 
 
+# Guarantee: S8 run sends a strategy whose recovery_months exceeds recovery_months_max to dd_filtered.csv.
 def test_run_moves_strategy_over_recovery_months_max_to_dd_filtered(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     # 月次 1, 1, -30, 1, 100 → recovery_factor=73/30≈2.43, recovery_months=30/25.75≈1.2

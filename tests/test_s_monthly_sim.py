@@ -7,6 +7,7 @@ import pytest
 import core.s_monthly_sim as sim
 
 
+# Guarantee: trading_days_in_month of the monthly sim returns the dates of the month excluding Saturdays and Sundays.
 def test_trading_days_in_month_excludes_weekends():
     days = sim.trading_days_in_month(date(2026, 1, 1))
     assert all(d.weekday() < 5 for d in days)
@@ -14,16 +15,20 @@ def test_trading_days_in_month_excludes_weekends():
     assert date(2026, 1, 5) in days  # Monday
 
 
+# Guarantee: _target_months of the monthly sim returns only that one month when sim_month is specified.
 def test_target_months_explicit_sim_month():
     assert sim._target_months("2026-03") == [date(2026, 3, 1)]
 
 
+# Guarantee: _target_months of the monthly sim returns the 12 months up to last month in oldest-first order if sim_month is empty.
 def test_target_months_default_returns_12_months_ending_last_month():
     months = sim._target_months("")
     assert len(months) == 12
     assert months == sorted(months)
 
 
+# Guarantee: _load_strategies_from_snapshot of the monthly sim reads only the strategies in the snapshot's rank CSV whose pips_avg_per_entry is min_avg or more.
+# Guarantee: _load_strategies_from_snapshot of the monthly sim ignores rows without a strategy file.
 def test_load_strategies_from_snapshot_filters_by_min_avg(tmp_path):
     rank_root = tmp_path / "rank"
     strategies_root = tmp_path / "strategies"
@@ -45,12 +50,14 @@ def test_load_strategies_from_snapshot_filters_by_min_avg(tmp_path):
     assert names == ["good.py"]
 
 
+# Guarantee: _load_strategies_from_snapshot of the monthly sim returns an empty list and prints snapshot not found if there is no snapshot.
 def test_load_strategies_from_snapshot_missing_snapshot_returns_empty(tmp_path, capsys):
     files = sim._load_strategies_from_snapshot("2026-05", tmp_path / "rank", tmp_path / "strategies")
     assert files == []
     assert "snapshot not found" in capsys.readouterr().out
 
 
+# Guarantee: The monthly sim run writes, for each strategy in the snapshot, daily CSVs with the columns tid, slug, entries, pips_sum and pips_avg to monthly/<month>/ALL/.
 def test_run_writes_daily_csv_for_snapshot_strategies(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
@@ -96,6 +103,7 @@ def test_run_writes_daily_csv_for_snapshot_strategies(monkeypatch, tmp_path):
     assert result.iloc[0]["tid"] == "rsi_zone"
 
 
+# Guarantee: The monthly sim run leaves no corrupted daily CSV even if an exception occurs while writing a daily CSV.
 def test_run_write_failure_does_not_leave_partial_daily_csv(monkeypatch, tmp_path):
     """run()の日次CSV書き込みは.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）
     ため、書き込み中に例外が起きても壊れた出力ファイルが残らない。"""
@@ -145,6 +153,7 @@ def test_run_write_failure_does_not_leave_partial_daily_csv(monkeypatch, tmp_pat
     assert not list(out_dir.glob("*.csv"))
 
 
+# Guarantee: The monthly sim run prints no snapshot for <previous month> if there is no snapshot of the month before the target month.
 def test_run_skips_month_without_snapshot(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     args = sim.argparse.Namespace(
@@ -207,6 +216,8 @@ def _sim_args(**kw):
     return sim.argparse.Namespace(**base)
 
 
+# Guarantee: The monthly sim run matches S3 (with the default 30-minute interval) → S5 → S6 in the daily (by close day) entry counts and pips totals, given the same strategy, month and trade arguments.
+# Guarantee: The monthly sim run uses, for features, the columns of the monthly parquet that S1c baked in.
 def test_run_matches_s3_s5_s6_entries_and_pips_per_day(monkeypatch, tmp_path):
     import core.s3_calc_positions as s3
     import core.s5_position_engine as s5
@@ -243,6 +254,7 @@ def test_run_matches_s3_s5_s6_entries_and_pips_per_day(monkeypatch, tmp_path):
         assert got["pips_sum"] == pytest.approx(row["sum"], abs=0.011), day
 
 
+# Guarantee: The monthly sim run does not open positions on bars whose buy_sell is not BUY or SELL.
 def test_run_does_not_open_positions_on_bars_without_side(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("ENTRY_INTERVAL_MIN", raising=False)
@@ -277,10 +289,12 @@ def _expected_last_12_months():
     return sorted(out)
 
 
+# Guarantee: _target_months of the monthly sim returns the 12 months up to last month in oldest-first order if sim_month is empty.
 def test_target_months_default_is_12_months_up_to_last_month():
     assert sim._target_months("") == _expected_last_12_months()
 
 
+# Guarantee: The monthly sim run writes nothing for a month without a snapshot of the previous month.
 def test_run_writes_nothing_for_month_without_snapshot(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     args = sim.argparse.Namespace(

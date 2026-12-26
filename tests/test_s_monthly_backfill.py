@@ -3,6 +3,7 @@ import pytest
 import core.s_monthly_backfill as backfill
 
 
+# Guarantee: _months_to_backfill(n) of the monthly backfill returns n months of YYYY-MM in oldest-first order.
 def test_months_to_backfill_length_and_ordering():
     months = backfill._months_to_backfill(6)
     assert len(months) == 6
@@ -12,6 +13,7 @@ def test_months_to_backfill_length_and_ordering():
         assert 1 <= int(mo) <= 12
 
 
+# Guarantee: The months returned by _months_to_backfill(n) of the monthly backfill are consecutive.
 def test_months_to_backfill_consecutive():
     months = backfill._months_to_backfill(3)
     years_months = [(int(y), int(m)) for y, m in (s.split("-") for s in months)]
@@ -32,6 +34,7 @@ def _recording_runner(calls, fail_on=None):
     return fake_run
 
 
+# Guarantee: The monthly backfill run executes, for each target month M, in the order S4 (--as-of M) → S8 (S8_AS_OF=M) → monthly sim (SIM_MONTH is the month after M).
 def test_run_invokes_s4_s8_then_sim_for_each_month(monkeypatch):
     calls = []
     monkeypatch.setattr(backfill.subprocess, "run", _recording_runner(calls))
@@ -50,6 +53,7 @@ def test_run_invokes_s4_s8_then_sim_for_each_month(monkeypatch):
     assert calls[5][2] == "2026-03"
 
 
+# Guarantee: The monthly backfill run stops at that point with exit code 1 if S4 fails, and does not execute S8 or the monthly sim.
 def test_run_aborts_on_s4_failure(monkeypatch):
     calls = []
     monkeypatch.setattr(backfill.subprocess, "run", _recording_runner(calls, fail_on=backfill.S4))
@@ -61,6 +65,7 @@ def test_run_aborts_on_s4_failure(monkeypatch):
     assert len(calls) == 1  # S8 and sim never start
 
 
+# Guarantee: The monthly backfill run stops at that point with exit code 1 if S8 fails, and does not execute the monthly sim.
 def test_run_aborts_on_s8_failure(monkeypatch):
     calls = []
     monkeypatch.setattr(backfill.subprocess, "run", _recording_runner(calls, fail_on=backfill.S8))
@@ -72,6 +77,7 @@ def test_run_aborts_on_s8_failure(monkeypatch):
     assert len(calls) == 2  # S4 succeeded, S8 failed -> abort
 
 
+# Guarantee: The monthly backfill run stops at that point with exit code 1 if the monthly sim fails.
 def test_run_aborts_on_sim_failure(monkeypatch):
     calls = []
     monkeypatch.setattr(backfill.subprocess, "run", _recording_runner(calls, fail_on=backfill.SIM))
@@ -83,6 +89,7 @@ def test_run_aborts_on_sim_failure(monkeypatch):
     assert len(calls) == 3  # S4 and S8 succeeded, sim for first month failed -> abort
 
 
+# Guarantee: _months_to_backfill(n) of the monthly backfill returns the most recent n months.
 def test_months_to_backfill_returns_last_n_months():
     from datetime import datetime, timezone
     today = datetime.now(timezone.utc).date()
