@@ -79,7 +79,7 @@ def test_flow_quit_immediately_runs_nothing(monkeypatch):
     assert rc == 0
 
 
-# Guarantee: bt flow prints Invalid choice for input other than a phase number and returns to the menu.
+# Guarantee: bt flow prints Invalid choice for input other than a phase number, v, q and quit, and returns to the menu.
 def test_flow_invalid_choice_then_quit(monkeypatch, capsys):
     responses = iter(["9", "q"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(responses))
