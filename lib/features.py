@@ -1,8 +1,8 @@
 """
-lib/features.py — 素材特徴量計算ライブラリ
-- 全て右寄せ（t時点はt以前のデータのみ使用）
-- 列名規約: インジケータ名+パラメータのスネーク記法
-- 呼び出し元: core/s1_enrich_parquet.py
+lib/features.py — library that calculates the raw features
+- All right-aligned (time t uses only data up to t)
+- Column naming rule: indicator name + parameters in snake notation
+- Called from: core/s1_enrich_parquet.py
 """
 import numpy as np
 import pandas as pd
@@ -11,7 +11,7 @@ import pandas as pd
 # RSI
 
 def rsi(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: rsi{period}"""
+    """Column name: rsi{period}"""
     delta = df["close"].diff()
     gain = delta.clip(lower=0)
     loss = (-delta).clip(lower=0)
@@ -24,19 +24,19 @@ def rsi(df: pd.DataFrame, period: int) -> pd.Series:
 # EMA / SMA
 
 def ema(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: ema{period}"""
+    """Column name: ema{period}"""
     return df["close"].ewm(span=period, adjust=False).mean().astype("float32")
 
 
 def sma(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: sma{period}"""
+    """Column name: sma{period}"""
     return df["close"].rolling(period, min_periods=period).mean().astype("float32")
 
 
 # CCI
 
 def cci(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: cci{period}"""
+    """Column name: cci{period}"""
     tp = (df["high"] + df["low"] + df["close"]) / 3
     ma = tp.rolling(period, min_periods=period).mean()
     md = tp.rolling(period, min_periods=period).apply(
@@ -45,10 +45,10 @@ def cci(df: pd.DataFrame, period: int) -> pd.Series:
     return ((tp - ma) / (0.015 * md.replace(0, np.nan))).astype("float32")
 
 
-# Stochastic %K と %D
+# Stochastic %K and %D
 
 def stoch_k(df: pd.DataFrame, k_period: int) -> pd.Series:
-    """列名: stoch_k{k_period}"""
+    """Column name: stoch_k{k_period}"""
     low_min = df["low"].rolling(k_period, min_periods=k_period).min()
     high_max = df["high"].rolling(k_period, min_periods=k_period).max()
     rng = (high_max - low_min).replace(0, np.nan)
@@ -56,7 +56,7 @@ def stoch_k(df: pd.DataFrame, k_period: int) -> pd.Series:
 
 
 def stoch_d(df: pd.DataFrame, k_period: int, d_period: int) -> pd.Series:
-    """列名: stoch_d{k_period}_{d_period}"""
+    """Column name: stoch_d{k_period}_{d_period}"""
     k = stoch_k(df, k_period)
     return k.rolling(d_period, min_periods=d_period).mean().astype("float32")
 
@@ -64,7 +64,7 @@ def stoch_d(df: pd.DataFrame, k_period: int, d_period: int) -> pd.Series:
 # MACD histogram
 
 def macd_hist(df: pd.DataFrame, fast: int, slow: int, signal: int) -> pd.Series:
-    """列名: macd_hist_{fast}_{slow}_{signal}"""
+    """Column name: macd_hist_{fast}_{slow}_{signal}"""
     ema_fast = df["close"].ewm(span=fast, adjust=False).mean()
     ema_slow = df["close"].ewm(span=slow, adjust=False).mean()
     macd_line = ema_fast - ema_slow
@@ -75,7 +75,7 @@ def macd_hist(df: pd.DataFrame, fast: int, slow: int, signal: int) -> pd.Series:
 # ATR
 
 def atr(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: atr{period}"""
+    """Column name: atr{period}"""
     prev_close = df["close"].shift(1)
     tr = pd.concat([
         df["high"] - df["low"],
@@ -88,21 +88,21 @@ def atr(df: pd.DataFrame, period: int) -> pd.Series:
 # Bollinger Bands
 
 def bb_upper(df: pd.DataFrame, period: int, dev: float) -> pd.Series:
-    """列名: bb_upper_{period}_{dev_str}  例: bb_upper_20_2p0"""
+    """Column name: bb_upper_{period}_{dev_str}  e.g. bb_upper_20_2p0"""
     ma = df["close"].rolling(period, min_periods=period).mean()
     std = df["close"].rolling(period, min_periods=period).std()
     return (ma + dev * std).astype("float32")
 
 
 def bb_lower(df: pd.DataFrame, period: int, dev: float) -> pd.Series:
-    """列名: bb_lower_{period}_{dev_str}"""
+    """Column name: bb_lower_{period}_{dev_str}"""
     ma = df["close"].rolling(period, min_periods=period).mean()
     std = df["close"].rolling(period, min_periods=period).std()
     return (ma - dev * std).astype("float32")
 
 
 def bb_bandwidth(df: pd.DataFrame, period: int, dev: float) -> pd.Series:
-    """列名: bb_bw_{period}_{dev_str}  (bandwidth = (upper-lower)/ma)"""
+    """Column name: bb_bw_{period}_{dev_str}  (bandwidth = (upper-lower)/ma)"""
     ma = df["close"].rolling(period, min_periods=period).mean()
     std = df["close"].rolling(period, min_periods=period).std()
     upper = ma + dev * std
@@ -113,14 +113,14 @@ def bb_bandwidth(df: pd.DataFrame, period: int, dev: float) -> pd.Series:
 # Keltner Channel
 
 def keltner_upper(df: pd.DataFrame, ema_period: int, atr_period: int, mult: float) -> pd.Series:
-    """列名: kc_upper_{ema_period}_{atr_period}_{mult_str}"""
+    """Column name: kc_upper_{ema_period}_{atr_period}_{mult_str}"""
     mid = df["close"].ewm(span=ema_period, adjust=False).mean()
     at = atr(df, atr_period)
     return (mid + mult * at).astype("float32")
 
 
 def keltner_lower(df: pd.DataFrame, ema_period: int, atr_period: int, mult: float) -> pd.Series:
-    """列名: kc_lower_{ema_period}_{atr_period}_{mult_str}"""
+    """Column name: kc_lower_{ema_period}_{atr_period}_{mult_str}"""
     mid = df["close"].ewm(span=ema_period, adjust=False).mean()
     at = atr(df, atr_period)
     return (mid - mult * at).astype("float32")
@@ -130,8 +130,8 @@ def keltner_lower(df: pd.DataFrame, ema_period: int, atr_period: int, mult: floa
 
 def supertrend(df: pd.DataFrame, period: int, factor: float) -> pd.Series:
     """
-    列名: st_state_{period}_{factor_str}
-    値:  1=long, -1=short (float32)
+    Column name: st_state_{period}_{factor_str}
+    Values: 1=long, -1=short (float32)
     """
     at = atr(df, period)
     hl2 = (df["high"] + df["low"]) / 2
@@ -171,7 +171,7 @@ def supertrend(df: pd.DataFrame, period: int, factor: float) -> pd.Series:
 # Vortex
 
 def vortex_plus(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: vi_plus{period}"""
+    """Column name: vi_plus{period}"""
     vm_plus = (df["high"] - df["low"].shift(1)).abs()
     tr = pd.concat([
         df["high"] - df["low"],
@@ -184,7 +184,7 @@ def vortex_plus(df: pd.DataFrame, period: int) -> pd.Series:
 
 
 def vortex_minus(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: vi_minus{period}"""
+    """Column name: vi_minus{period}"""
     vm_minus = (df["low"] - df["high"].shift(1)).abs()
     tr = pd.concat([
         df["high"] - df["low"],
@@ -199,7 +199,7 @@ def vortex_minus(df: pd.DataFrame, period: int) -> pd.Series:
 # Z-score (absolute value)
 
 def zabs(df: pd.DataFrame, window: int) -> pd.Series:
-    """列名: zabs{window}"""
+    """Column name: zabs{window}"""
     m = df["close"].rolling(window, min_periods=window).mean()
     s = df["close"].rolling(window, min_periods=window).std()
     z = (df["close"] - m) / s.replace(0, np.nan)
@@ -209,12 +209,12 @@ def zabs(df: pd.DataFrame, window: int) -> pd.Series:
 # Donchian Channel
 
 def donchian_upper(df: pd.DataFrame, lookback: int) -> pd.Series:
-    """列名: dc_upper{lookback}"""
+    """Column name: dc_upper{lookback}"""
     return df["high"].rolling(lookback, min_periods=lookback).max().astype("float32")
 
 
 def donchian_lower(df: pd.DataFrame, lookback: int) -> pd.Series:
-    """列名: dc_lower{lookback}"""
+    """Column name: dc_lower{lookback}"""
     return df["low"].rolling(lookback, min_periods=lookback).min().astype("float32")
 
 
@@ -222,8 +222,8 @@ def donchian_lower(df: pd.DataFrame, lookback: int) -> pd.Series:
 
 def bb_bw_pct(df: pd.DataFrame, period: int, dev: float, window: int = 125) -> pd.Series:
     """
-    列名: bb_bw_pct_{period}_{dev_str}
-    bandwidth の直近 window 本における百分位 (0〜1)
+    Column name: bb_bw_pct_{period}_{dev_str}
+    Percentile of the bandwidth within the latest window bars (0 to 1)
     """
     bw = bb_bandwidth(df, period, dev)
     return bw.rolling(window, min_periods=window).rank(pct=True).astype("float32")
@@ -232,12 +232,12 @@ def bb_bw_pct(df: pd.DataFrame, period: int, dev: float, window: int = 125) -> p
 # Heikin-Ashi
 
 def ha_close(df: pd.DataFrame) -> pd.Series:
-    """列名: ha_close"""
+    """Column name: ha_close"""
     return ((df["open"] + df["high"] + df["low"] + df["close"]) / 4).astype("float32")
 
 
 def ha_open(df: pd.DataFrame) -> pd.Series:
-    """列名: ha_open  (再帰定義を近似: 前バーのHA open+close の平均)"""
+    """Column name: ha_open  (approximates the recursive definition: mean of HA open+close of the previous bar)"""
     hc = ha_close(df).to_numpy()
     ho = np.empty(len(df), dtype=np.float32)
     ho[0] = (df["open"].iloc[0] + df["close"].iloc[0]) / 2
@@ -253,36 +253,36 @@ def _midpoint(high: pd.Series, low: pd.Series, period: int) -> pd.Series:
 
 
 def ichimoku_tenkan(df: pd.DataFrame, tenkan: int) -> pd.Series:
-    """列名: ichi_tenkan{tenkan}"""
+    """Column name: ichi_tenkan{tenkan}"""
     return _midpoint(df["high"], df["low"], tenkan).astype("float32")
 
 
 def ichimoku_kijun(df: pd.DataFrame, kijun: int) -> pd.Series:
-    """列名: ichi_kijun{kijun}"""
+    """Column name: ichi_kijun{kijun}"""
     return _midpoint(df["high"], df["low"], kijun).astype("float32")
 
 
 def ichimoku_span_a(df: pd.DataFrame, tenkan: int, kijun: int) -> pd.Series:
-    """列名: ichi_span_a_{tenkan}_{kijun}  (先行スパンA、シフトなし)"""
+    """Column name: ichi_span_a_{tenkan}_{kijun}  (leading span A, no shift)"""
     t = ichimoku_tenkan(df, tenkan)
     k = ichimoku_kijun(df, kijun)
     return ((t + k) / 2).astype("float32")
 
 
 def ichimoku_span_b(df: pd.DataFrame, span_b: int) -> pd.Series:
-    """列名: ichi_span_b{span_b}  (先行スパンB、シフトなし)"""
+    """Column name: ichi_span_b{span_b}  (leading span B, no shift)"""
     return _midpoint(df["high"], df["low"], span_b).astype("float32")
 
 
 # SMA
 
-# sma() は上で定義済み — compute_all() への追記のみ
+# sma() is defined above — only added to compute_all()
 
 
 # ADX / DI+ / DI-  (Wilder DMI)
 
 def _dmi(df: pd.DataFrame, period: int):
-    """(di_plus, di_minus, adx) を float32 Series で返す内部ヘルパ。"""
+    """Internal helper that returns (di_plus, di_minus, adx) as float32 Series."""
     prev_close = df["close"].shift(1)
     prev_high  = df["high"].shift(1)
     prev_low   = df["low"].shift(1)
@@ -312,27 +312,27 @@ def _dmi(df: pd.DataFrame, period: int):
 
 
 def adx(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: adx{period}"""
+    """Column name: adx{period}"""
     _, _, adx_v = _dmi(df, period)
     return adx_v
 
 
 def di_plus(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: di_plus{period}"""
+    """Column name: di_plus{period}"""
     dip, _, _ = _dmi(df, period)
     return dip
 
 
 def di_minus(df: pd.DataFrame, period: int) -> pd.Series:
-    """列名: di_minus{period}"""
+    """Column name: di_minus{period}"""
     _, dim, _ = _dmi(df, period)
     return dim
 
 
-# デイリーピボット (pivot_touch 向け)
+# Daily pivot (for pivot_touch)
 
 def _prev_daily_ohlc(df: pd.DataFrame):
-    """前日 H/L/C を各バーに対応させた (prev_h, prev_l, prev_c) numpy配列を返す。"""
+    """Return numpy arrays (prev_h, prev_l, prev_c) that map the previous day's H/L/C to each bar."""
     dates  = df["time_utc"].dt.date
     daily  = df.groupby(dates).agg(h=("high", "max"), l=("low", "min"), c=("close", "last"))
     prev   = daily.shift(1)
@@ -347,7 +347,7 @@ def _prev_daily_ohlc(df: pd.DataFrame):
 def pivot_points(df: pd.DataFrame) -> dict:
     """
     Returns dict: pivot_p, pivot_r1, pivot_s1, pivot_r2, pivot_s2 (float32 Series)
-    前日 H/L/C から当日全バーに固定値を付与。
+    Gives all bars of the day fixed values from the previous day's H/L/C.
     """
     ph, pl, pc = _prev_daily_ohlc(df)
     p = (ph + pl + pc) / 3
@@ -360,12 +360,12 @@ def pivot_points(df: pd.DataFrame) -> dict:
     }
 
 
-# 前日来高値/安値 (daily_high_break 向け)
+# High/low since the previous day (for daily_high_break)
 
 def prev_day_high_low(df: pd.DataFrame) -> dict:
     """
     Returns dict: prev_day_high_1/5, prev_day_low_1/5 (float32 Series)
-    前N日間の日次 H/L を各バーに付与。
+    Gives each bar the daily H/L of the previous N days.
     """
     dates = df["time_utc"].dt.date
     daily = df.groupby(dates).agg(h=("high", "max"), l=("low", "min"))
@@ -383,8 +383,8 @@ def prev_day_high_low(df: pd.DataFrame) -> dict:
     return result
 
 
-# ヘルパ: float値を列名用文字列に変換
-# 例: 2.0 -> "2p0", 1.5 -> "1p5", 0.05 -> "0p05"
+# Helper: convert a float value to a string for column names
+# e.g. 2.0 -> "2p0", 1.5 -> "1p5", 0.05 -> "0p05"
 
 def _fstr(v: float) -> str:
     s = f"{v:.10f}".rstrip("0")
@@ -393,13 +393,13 @@ def _fstr(v: float) -> str:
     return s.replace(".", "p")
 
 
-# 全特徴量を一括計算して返す
-# T01〜T26 が必要とする全列を網羅
+# Calculate and return all features at once
+# Covers all columns that T01–T26 need
 
 def compute_all(df: pd.DataFrame) -> dict:
     """
-    全特徴量を計算し {列名: pd.Series} の dict を返す。
-    s1_enrich_parquet.py から呼ばれる。
+    Calculate all features and return a dict of {column name: pd.Series}.
+    Called from s1_enrich_parquet.py.
     """
     cols = {}
 
@@ -441,7 +441,7 @@ def compute_all(df: pd.DataFrame) -> dict:
             cols[f"bb_lower_{p}_{ds}"] = bb_lower(df, p, d)
             cols[f"bb_bw_{p}_{ds}"]    = bb_bandwidth(df, p, d)
 
-    # Keltner Channel: atr=14/30, mult=1.5/2.0/2.5 (ema_period=20固定)
+    # Keltner Channel: atr=14/30, mult=1.5/2.0/2.5 (ema_period fixed at 20)
     for atr_p in [14, 30]:
         for mult in [1.5, 2.0, 2.5]:
             ms = _fstr(mult)
@@ -486,14 +486,14 @@ def compute_all(df: pd.DataFrame) -> dict:
     for p in [20, 50, 200]:
         cols[f"sma{p}"] = sma(df, p)
 
-    # ADX / DI+/DI-: 14, 21 (_dmi を1回呼んで3列まとめて生成)
+    # ADX / DI+/DI-: 14, 21 (one call of _dmi gives the 3 columns together)
     for p in [14, 21]:
         dip, dim, adx_v = _dmi(df, p)
         cols[f"adx{p}"]      = adx_v
         cols[f"di_plus{p}"]  = dip
         cols[f"di_minus{p}"] = dim
 
-    # デイリーピボット / 前日来高値安値 (time_utc 必須)
+    # Daily pivot / high and low since the previous day (time_utc required)
     if "time_utc" in df.columns:
         cols.update(pivot_points(df))
         cols.update(prev_day_high_low(df))

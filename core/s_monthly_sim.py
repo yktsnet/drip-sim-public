@@ -4,8 +4,8 @@ s_monthly_sim.py — Monthly backtest simulation
 Runs snapshot strategies with pips_avg_per_entry >= 0.3 over past 12 complete months.
 Output: drip_sim_data/monthly/{YYYY-MM}/ALL/{date}.csv
 
-計算は S3 → S5 → S6 と同じ関数を通す（月のバー全体に戦略を当て、S3 の間隔で絞り、
-S5 でイベント化し、S6 で pips を出す）。日ごとの行は、閉じたイベントを閉じた日で数えたもの。
+The calculation goes through the same functions as S3 → S5 → S6 (apply the strategy to all bars of the month,
+narrow by the S3 interval, turn into events with S5, get pips with S6). The daily rows count closed events by the day they closed.
 
 Run:
   python3 s_monthly_sim.py
@@ -31,9 +31,9 @@ from core.s6_position_pips import _calc_pips
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="月次バックテストシミュレーション")
+    p = argparse.ArgumentParser(description="monthly backtest simulation")
     add_trading_args(p, spread=True)
-    p.add_argument("--month", default=None, help="対象月 YYYY-MM (env: SIM_MONTH, default: 直近12ヶ月)")
+    p.add_argument("--month", default=None, help="target month YYYY-MM (env: SIM_MONTH, default: latest 12 months)")
     return p.parse_args()
 
 SESSION = "ALL"
@@ -79,8 +79,8 @@ def _load_strategy(path: Path):
 
 
 def _month_closes(mod, df_month: pd.DataFrame, ident: str, env: dict) -> pd.DataFrame:
-    """1戦略を月のバー全体に S3 → S5 → S6 と同じ手順で当て、閉じたイベントを
-    閉じた日（date）と pips_net の2列で返す。"""
+    """Apply one strategy to all bars of the month with the same steps as S3 → S5 → S6, and return the closed
+    events in 2 columns: the day they closed (date) and pips_net."""
     empty = pd.DataFrame({"date": [], "pips_net": []})
     interval = int(float(env.get("ENTRY_INTERVAL_MIN", 30)))
     sig = compute_entries(mod, df_month, interval)
@@ -109,7 +109,7 @@ def _target_months(sim_month: str = "") -> list:
         return [d]
 
     today = datetime.now(timezone.utc).date()
-    # 前月から遡って12ヶ月（古い順）
+    # 12 months going back from the previous month (oldest first)
     months = []
     y, m = today.year, today.month
     m -= 1
@@ -166,7 +166,7 @@ def run(args: argparse.Namespace | None = None) -> None:
             d for d in days
             if not (monthly_root / f"{month.year}-{month.month:02d}" / SESSION / f"{d}.csv").exists()
         ]
-        # 日ごとに回さず月で1回回す。S5 の SPARK 後の建て止めなど日をまたぐ状態も S3〜S6 と揃う
+        # Run once per month, not per day, so that state across days, such as the entry stop after SPARK in S5, matches S3–S6
         sess_bars = df_month[
             (df_month["time_utc"].dt.hour >= START_HOUR) & (df_month["time_utc"].dt.hour < END_HOUR)
         ]

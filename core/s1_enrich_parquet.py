@@ -1,10 +1,10 @@
 """
-core/s1_enrich_parquet.py — S1c: Parquetへ特徴量を事前焼き込み
+core/s1_enrich_parquet.py — S1c: bake features into Parquet in advance
 
-- import/feature_registry.yaml の precompute にある列だけを、欠け列のみ追記して原子的に置換
-- registry にあって compute_all が計算しない列があれば、名前を出して失敗する
-- 全列が揃っている月はスキップ（冪等）
-- 出力: files=N added_total=N
+- Appends only the missing columns among those in precompute of import/feature_registry.yaml, and replaces the file atomically
+- If the registry has a column that compute_all does not calculate, fails and names it
+- Skips months that already have all columns (idempotent)
+- Output: files=N added_total=N
 """
 import argparse
 import os
@@ -21,12 +21,12 @@ from lib.features import compute_all
 
 
 class RegistryMismatch(ValueError):
-    """registry の precompute に、compute_all が計算しない列がある。"""
+    """precompute of the registry has columns that compute_all does not calculate."""
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S1c: parquetへ特徴量列を事前焼き込み")
-    p.add_argument("--year", default=None, help="対象年のみ処理 (env: YEAR_ONLY, default: 全年)")
+    p = argparse.ArgumentParser(description="S1c: bake feature columns into parquet in advance")
+    p.add_argument("--year", default=None, help="process only this year (env: YEAR_ONLY, default: all years)")
     return p.parse_args()
 
 
@@ -43,20 +43,20 @@ def _load_parquet(path: Path) -> pd.DataFrame | None:
 
 
 def registry_columns() -> list[str]:
-    """焼き込む列の名前。import/feature_registry.yaml の precompute が単一情報源。"""
+    """Names of the columns to bake in. precompute of import/feature_registry.yaml is the single source of truth."""
     specs = precompute_specs(get_import_root() / "feature_registry.yaml")
     return [n for n in (_row_name(r) for r in specs) if n]
 
 
 def _enrich_file(path: Path, columns: list[str] | None = None) -> int:
-    """registry の列のうち欠けているものを追記して原子置換。追加した列数を返す。"""
+    """Append the registry columns that are missing and replace atomically. Returns the number of columns added."""
     if columns is None:
         columns = registry_columns()
     df = _load_parquet(path)
     if df is None:
         return 0
 
-    # time_utc を datetime に正規化（int64 ms の場合も許容）
+    # Normalize time_utc to datetime (int64 ms is also accepted)
     if "time_utc" in df.columns:
         if pd.api.types.is_integer_dtype(df["time_utc"]):
             df["time_utc"] = pd.to_datetime(df["time_utc"], unit="ms", utc=True)
@@ -89,7 +89,7 @@ def main(args: argparse.Namespace | None = None) -> None:
 
     parquet_root = get_parquet_root()
     paths = sorted(parquet_root.rglob("*.parquet"))
-    # cal_ プレフィックスは除外（bt/ の慣習）
+    # Exclude the cal_ prefix (custom of bt/)
     paths = [p for p in paths if not p.name.startswith("cal_")]
 
     year_only = args.year or os.environ.get("YEAR_ONLY", "").strip()

@@ -1,10 +1,10 @@
 """
-s7_position_summary.py — K4c相当: ポジション集計
+s7_position_summary.py — equivalent to K4c: position summary
 
-pos_events/ の parquet を集計し、戦略×月次・四半期・年次の CSV を出力する。
-セッション分割はしない（00:00-17:00 全バーを一体として扱う）。
+Summarizes the parquet in pos_events/ and writes monthly, quarterly and yearly CSVs per strategy.
+Not split by session (all bars in 00:00-17:00 are treated as one).
 
-出力先:
+Output:
   summary/all/<year>/monthly_all.csv
   summary/all/<year>/quarterly_all.csv
   summary/all/<year>/yearly_all.csv
@@ -79,7 +79,7 @@ def _quarter(month: int) -> int:
 
 
 def _bars_in_window(parquet_path: Path) -> int:
-    """00:00〜17:00 のバー数を返す"""
+    """Return the number of bars in 00:00-17:00"""
     try:
         df = pd.read_parquet(parquet_path, columns=["time_utc"])
         df["time_utc"] = pd.to_datetime(df["time_utc"], utc=True)
@@ -99,7 +99,7 @@ def run() -> None:
         print("s7: pos_events/ not found", flush=True)
         return
 
-    # 月ごとのバー数（00:00〜17:00）
+    # Number of bars per month (00:00-17:00)
     bars_by_ym: dict[tuple, int] = {}
     for pf in sorted(parquet_root.glob("year=*/*.parquet")):
         year = int(pf.parent.name.split("=")[1])
@@ -190,7 +190,7 @@ def run() -> None:
         axis=1,
     )
     mdf["pips_sum_total"] = mdf["pips_sum_total"].apply(_r2)
-    # pips_sq_sum_total は s8 の t値の分散項に使うため丸めない
+    # pips_sq_sum_total is not rounded, because s8 uses it for the variance term of the t-value
     mdf = mdf.sort_values(["id", "slug", "year", "month"]).reset_index(drop=True)
 
     mdf["quarter"] = mdf["month"].apply(_quarter)

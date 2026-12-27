@@ -1,7 +1,7 @@
 """
 generated_strategy.py
-戦略ファイルから呼ばれる apply_kind_strategy の実装。
-列が Parquet に存在しない場合、列名パターンから動的に計算する。
+Implementation of apply_kind_strategy, called from the strategy files.
+If a column does not exist in the Parquet, it is calculated dynamically from the column name pattern.
 """
 
 from typing import Any
@@ -18,10 +18,10 @@ def _fmt(x: Any, params: dict):
 
 def _compute_feature(df: pd.DataFrame, name: str) -> pd.Series:
     """
-    列名パターンから特徴量を動的に計算する。
-    sma_N       close の N 期間単純移動平均
-    ema_N       close の N 期間指数移動平均
-    zscore_N    close の N 期間 z スコア
+    Calculate a feature dynamically from the column name pattern.
+    sma_N       N-period simple moving average of close
+    ema_N       N-period exponential moving average of close
+    zscore_N    N-period z-score of close
     """
     # sma_N
     m = re.fullmatch(r"sma_(\d+)", name)
@@ -50,19 +50,19 @@ def _resolve(df: pd.DataFrame, x: Any, params: dict):
     x = _fmt(x, params)
     if not isinstance(x, str):
         return x
-    # 列が存在すればそのまま返す
+    # Return the column as is if it exists
     if x in df.columns:
         return df[x]
-    # 数値文字列（負数含む）
+    # Numeric string (including negative numbers)
     try:
         return float(x)
     except (ValueError, TypeError):
         pass
-    # 動的計算を試みる
+    # Try the dynamic calculation
     computed = _compute_feature(df, x)
     if computed is not None:
         return computed
-    # 解決できなかった場合は列名文字列のまま返す（エラーを上位で検出）
+    # If it cannot be resolved, return the column name string as is (the caller detects the error)
     return x
 
 

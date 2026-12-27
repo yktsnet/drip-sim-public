@@ -2,71 +2,71 @@
 
 ## Identity (One-sentence Definition)
 
-汎用部分 = 複数戦略候補を横断探索しエントリー率・DD・Recovery Factorで継続的に選抜するS1b〜S8のバックテストパイプライン。
-固有部分 = 戦略kindの実カタログ・実運用パラメータ・成績（`strategies_md/`は規約のみ公開、中身はダミーkind1つ）。
+Generic part = the S1b–S8 backtest pipeline that searches across many strategy candidates and keeps selecting them by entry rate, DD and Recovery Factor.
+Specific part = the real catalog of strategy kinds, the live parameters and the results (only the conventions of `strategies_md/` are public; its content is one dummy kind).
 
-このリポは非公開の研究リポからパイプラインの仕組みだけを反映した写しである。変更は非公開側で行い、ここでは直接作業しない。
+This repo is a copy that reflects only the mechanism of the pipeline from a private research repo. Changes are made on the private side; do not work directly here.
 
-検証の枠組み・作法を見せるcloneリファレンスであり、答え（戦略の中身）はリポ外に置く。パッケージ配布(PyPI)は行わない — このリポを`pip import`する実利用者が存在しないため。
+It is a reference to clone that shows the framework and method of verification, and the answers (the content of the strategies) are kept outside the repo. It is not distributed as a package (PyPI), because there are no real users who would `pip import` this repo.
 
 ## Invariants
 
-- `core/`・`lib/`にドメインのエッジ（具体的な戦略ロジック）を置かない。戦略の中身は`strategies_md/`配下のkindにのみ存在する。
-- `strategies_md/`には教科書的なダミーkind(`oscillator/rsi_zone`)のみを置く。実カタログ・実運用パラメータ・成績を持ち込まない。
-- パイプライン本体(`core/`, `lib/`, `bt.py`)は個々の戦略kindの中身をimportしない（`s2_gen_strategies`が`template.py`を動的に読み込む一方向依存）。
-- ファイル書き込みはatomic。パス解決は`lib/env_paths`経由でハードコード禁止。詳細はREADME.md「Scope」に従う。
+- Do not put a domain edge (concrete strategy logic) in `core/` or `lib/`. The content of strategies exists only in the kinds under `strategies_md/`.
+- Put only a textbook dummy kind (`oscillator/rsi_zone`) in `strategies_md/`. Do not bring in the real catalog, live parameters or results.
+- The pipeline itself (`core/`, `lib/`, `bt.py`) does not import the content of individual strategy kinds (a one-way dependency in which `s2_gen_strategies` loads `template.py` dynamically).
+- File writes are atomic. Path resolution goes through `lib/env_paths`, and hardcoding is prohibited. For details, follow "Scope" in README.md.
 
-## データフロー
+## Data flow
 
 ```
 JSONL bars ──s1_export_parquet──▶ parquet(year=YYYY/MM.parquet)
                                         │
-                          s1_enrich_parquet（特徴量焼き込み）
+                          s1_enrich_parquet (bake in features)
                                         │
         strategies_md/<kind>/template.py ──s2_gen_strategies──▶ strategies/<kind>/<slug>.py
                                         │
                           s3_calc_positions（entry_flag/buy_sell/trend_dir）
                                         │
-                          s4_ban_build（エントリー率 + 重複排除）
+                          s4_ban_build (entry rate + deduplication)
                                         │
-                          s5_position_engine（TP/SL/EOD判定）
+                          s5_position_engine (TP/SL/EOD judgment)
                                         │
-                          s6_position_pips（pips_net付与）
+                          s6_position_pips (add pips_net)
                                         │
-                          s7_position_summary（月次/四半期/年次）
+                          s7_position_summary (monthly/quarterly/yearly)
                                         │
-                          s8_strategy_rank（DDフィルタ + ランキング）
+                          s8_strategy_rank (DD filter + ranking)
 ```
 
-`bt.py`が上記を配線する層。各段は`core/<stage>.py`として独立実行可能で、`bt.py <stage>`はサブプロセス起動の薄いラッパ。`strategies_md/`は`core/`・`lib/`から一方向にしか参照されず、逆にパイプライン本体が個々の戦略kindの中身を知ることはない。
+`bt.py` is the layer that wires the above. Each stage can be run on its own as `core/<stage>.py`, and `bt.py <stage>` is a thin wrapper that starts a subprocess. `strategies_md/` is referenced only one way from `core/` and `lib/`, and the pipeline itself never knows the content of individual strategy kinds.
 
-## 規約
+## Conventions
 
-- パス解決はすべて`lib/env_paths`経由。`DRIP_SIM_DATA`（既定`~/drip_sim_data`）を起点に`bt_data/`・`parquet_data/`・`strategies/`・`logs/`を導出する。ハードコード禁止。
-- ファイル書き込みはatomic（`.tmp`へ書いてから`os.replace`）を基本とする。中断時に壊れた出力を残さない。
-- `import/feature_registry.yaml`は手書き固定ファイル。自動生成・上書きはしない。S1cが焼き込む特徴量とS2の依存チェックの単一情報源。
-- `lib/features.py`の特徴量関数は右寄せ（時点tの値はt以前のデータのみ使用）で、列名はインジケータ名+パラメータのスネーク記法（例: `rsi14`, `bb_upper_20_2p0`）。命名規則は各関数のdocstringに明記する。
-- 戦略の`template.py`は標準ライブラリ + pandas/numpyのみimportし、外部設定ファイル参照や動的な`PARAMS_GRID`生成は禁止（`strategies_md/HOWTO.md`の制約）。S2が読むのは`template.py`のみで、`SPEC.md`は人間向けドキュメント。
-- `apply_entry_flag`は`entry_flag`(bool)/`buy_sell`('BUY'/'SELL'/pd.NA)/`trend_dir`('UP'/'DOWN'/pd.NA)の3カラムを書く契約。BUY/SELL両方向を1関数内で扱い、同一バーで両条件が成立する場合はここで排他化する。
-- エントリーは1本ずらしの次バーで判定する設計（先読みバイアスを避けるため）。EOD強制決済もパイプライン側が持つ。
-- テストは`tests/test_{module}.py`が`core/{module}.py`・`lib/{module}.py`に1対1対応する。pytest、合成データのみを使い実データ・ネットワーク・特定の実行環境に依存しない。
-- 各stageスクリプトは`core/<name>.py`として単独実行可能（`python3 core/s5_position_engine.py --help`）。`bt.py`はこれらをサブプロセスとして束ねるだけで、ロジックを持たない。
+- All path resolution goes through `lib/env_paths`. `bt_data/`, `parquet_data/`, `strategies/` and `logs/` are derived from `DRIP_SIM_DATA` (default `~/drip_sim_data`). Hardcoding is prohibited.
+- File writes are basically atomic (write to `.tmp`, then `os.replace`). Do not leave broken output when interrupted.
+- `import/feature_registry.yaml` is a fixed file written by hand. It is not generated or overwritten automatically. It is the single source of truth for the features S1c bakes in and for the dependency check of S2.
+- The feature functions in `lib/features.py` are right-aligned (the value at time t uses only data up to t), and column names are the indicator name + parameters in snake notation (e.g. `rsi14`, `bb_upper_20_2p0`). State the naming rule in the docstring of each function.
+- A strategy's `template.py` imports only the standard library + pandas/numpy, and referring to external configuration files or generating `PARAMS_GRID` dynamically is prohibited (constraints in `strategies_md/HOWTO.md`). S2 reads only `template.py`; `SPEC.md` is a document for people.
+- The contract of `apply_entry_flag` is to write the 3 columns `entry_flag`(bool)/`buy_sell`('BUY'/'SELL'/pd.NA)/`trend_dir`('UP'/'DOWN'/pd.NA). Both BUY and SELL are handled in one function, and if both conditions hold in the same bar, they are made mutually exclusive here.
+- Entries are judged with a one-bar shift, on the next bar (to avoid look-ahead bias). Forced EOD closing is also on the pipeline side.
+- Tests correspond one to one: `tests/test_{module}.py` to `core/{module}.py` / `lib/{module}.py`. pytest, using only synthetic data and not depending on real data, the network or a specific execution environment.
+- Each stage script can be run on its own as `core/<name>.py` (`python3 core/s5_position_engine.py --help`). `bt.py` only bundles them as subprocesses and holds no logic.
 
-## 保証
+## Guarantees
 
-`lib/`・`core/`・`bt.py` の関数と CLI、書き出すファイル（parquet・yaml・csv）の列と値が約束することは、守るテストの直前に `# Guarantee: <英文1文>` で書く。外から観測できない内部の処理（テストが直接呼んでいても）、対話メニューの見た目、手で確かめる操作は保証にしない。
+What the functions and CLI of `lib/`, `core/` and `bt.py`, and the columns and values of the files they write (parquet, yaml, csv), promise is written as `# Guarantee: <one English sentence>` right before the test that holds it. Internal processing that cannot be observed from outside (even if a test calls it directly), the appearance of the interactive menu, and operations checked by hand are not guarantees.
 
-- 保証を足す・変える・消す前に、英文と日本語訳を Issue の保証節に置き、user の承認を受ける
-- コメントを直したら `python3 .claude/scripts/guarantees.py list --write` で `docs/guarantees.md` を書き出す。手で直さない
-- commit の前に `python3 .claude/scripts/guarantees.py changed` を実行し、承認していない既存の保証が出たら user に聞く
+- Before adding, changing or removing a guarantee, put the English sentence and its Japanese translation in the issue's 保証 section and get the user's approval
+- After editing the comments, regenerate `docs/guarantees.md` with `python3 .claude/scripts/guarantees.py list --write`. Do not edit it by hand
+- Before committing, run `python3 .claude/scripts/guarantees.py changed` and ask the user about any existing guarantee it reports that was not approved
 
 ## Commands
 
 ```bash
-# 依存インストール
+# Install the dependencies
 pip install -r requirements.txt
 
-# 合成サンプルデータを生成してパイプラインを一通り実行
+# Generate the synthetic sample data and run through the whole pipeline
 python3 examples/sample/generate_data.py
 DRIP_SIM_DATA=/tmp/drip-sim-demo python3 bt.py all
 ```
@@ -77,7 +77,7 @@ DRIP_SIM_DATA=/tmp/drip-sim-demo python3 bt.py all
 PYTHONPATH=. pytest -q
 ```
 
-pandas/pyarrow等が環境にない場合:
+If pandas/pyarrow etc. are not in the environment:
 
 ```bash
 nix-shell -p "python3.withPackages(ps: with ps; [pandas numpy pyarrow pyyaml pytest])" --run "PYTHONPATH=. pytest -q"

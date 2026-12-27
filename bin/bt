@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# drip-sim の非対話エントリーポイント。AI/スクリプト向け。
-# 引数無しでも対話(bt.py flow)には読み替えない — bt.py本来の「引数無し=help」のまま
-# なので、標準入力の無い呼び出しでも固まらない。対話利用は `python3 bt.py flow`
-# を直接呼ぶ。
+# Non-interactive entry point of drip-sim, for AI and scripts.
+# Running it without arguments is not turned into the interactive mode (bt.py flow); it keeps
+# bt.py's own "no arguments = help", so calls without standard input do not hang.
+# For interactive use, call `python3 bt.py flow` directly.
 set -u
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

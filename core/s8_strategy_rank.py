@@ -1,29 +1,29 @@
 """
-s8_strategy_rank.py — K5相当: Recovery Factorフィルタ + 戦略ランキング
+s8_strategy_rank.py — equivalent to K5: Recovery Factor filter + strategy ranking
 
-処理フロー:
-  1. summary/all/ の monthly_all.csv から Recovery Factor（total_pips / 最大DD）
-     と回復月数（最大DD / 月次平均利益）を計算
-  2. 基準を満たさない戦略を除外
-  3. 直近N月のデータでランキング（pips_avg順 / pips_sum順 / t値順）
+Processing flow:
+  1. From monthly_all.csv in summary/all/, calculate the Recovery Factor (total_pips / maximum DD)
+     and the recovery months (maximum DD / average monthly profit)
+  2. Exclude strategies that do not meet the criteria
+  3. Rank on the data of the latest N months (by pips_avg / pips_sum / t-value)
 
-Ban の適用はここで行う。DD フィルタの前に、Ban された候補を集計対象から外す。
-  as-of 指定あり: ban/asof/<as_of>/entry_ban_all.yaml（s4 --as-of が作る）
-  as-of 指定なし: ban/ の最新の entry_ban_all_*.yaml
-Ban ファイルが無ければ誰も外さない。
+The Ban is applied here. Banned candidates are removed from the target before the DD filter.
+  With as-of   : ban/asof/<as_of>/entry_ban_all.yaml (made by s4 --as-of)
+  Without as-of: the latest entry_ban_all_*.yaml in ban/
+If there is no Ban file, nobody is removed.
 
-出力:
+Output:
   rank/all/rank_by_pips_avg.csv
   rank/all/rank_by_pips_sum.csv
-  rank/all/rank_by_tstat.csv  （pips_tstat の降順。月次CSVに pips_sq_sum_total が無ければ書かない）
-  rank/all/dd_filtered.csv  （除外された戦略一覧）
+  rank/all/rank_by_tstat.csv  (descending pips_tstat. Not written if the monthly CSV has no pips_sq_sum_total)
+  rank/all/dd_filtered.csv  (list of the excluded strategies)
 
-環境変数 / s8_config.json:
-  S8_RANK_MONTHS          ランキング対象の直近月数 (default: 12)
-  S8_RF_MIN               Recovery Factor下限 (default: 2.0)
-  S8_RECOVERY_MONTHS_MAX  回復月数上限 (default: 6.0)
-  S8_MIN_SIG_PER_HOUR     ランキング対象の最低シグナル頻度 signals/hour (default: 0.1)
-  S8_AS_OF                YYYY-MM指定でその月末時点のスナップショットを作る（省略時は現在時刻基準）
+Environment variables / s8_config.json:
+  S8_RANK_MONTHS          number of latest months to rank on (default: 12)
+  S8_RF_MIN               lower limit of Recovery Factor (default: 2.0)
+  S8_RECOVERY_MONTHS_MAX  upper limit of recovery months (default: 6.0)
+  S8_MIN_SIG_PER_HOUR     minimum signal frequency to be ranked, signals/hour (default: 0.1)
+  S8_AS_OF                with YYYY-MM, makes a snapshot as of the end of that month (if omitted, based on the current time)
 """
 
 import argparse
@@ -39,12 +39,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S8: Recovery Factorフィルタ + 戦略ランキング")
-    p.add_argument("--rank-months", type=int, default=None, help="ランキング対象の直近月数 (env/s8_config: S8_RANK_MONTHS, default: 12)")
-    p.add_argument("--rf-min", type=float, default=None, help="Recovery Factor下限 (env/s8_config: S8_RF_MIN, default: 2.0)")
-    p.add_argument("--recovery-months-max", type=float, default=None, help="回復月数上限 (env/s8_config: S8_RECOVERY_MONTHS_MAX, default: 6.0)")
-    p.add_argument("--min-sig-per-hour", type=float, default=None, help="最低シグナル頻度 signals/hour (env/s8_config: S8_MIN_SIG_PER_HOUR, default: 0.1)")
-    p.add_argument("--as-of", default=None, help="YYYY-MM指定でその月末時点のスナップショットを作る (env: S8_AS_OF)")
+    p = argparse.ArgumentParser(description="S8: Recovery Factor filter + strategy ranking")
+    p.add_argument("--rank-months", type=int, default=None, help="number of latest months to rank on (env/s8_config: S8_RANK_MONTHS, default: 12)")
+    p.add_argument("--rf-min", type=float, default=None, help="lower limit of Recovery Factor (env/s8_config: S8_RF_MIN, default: 2.0)")
+    p.add_argument("--recovery-months-max", type=float, default=None, help="upper limit of recovery months (env/s8_config: S8_RECOVERY_MONTHS_MAX, default: 6.0)")
+    p.add_argument("--min-sig-per-hour", type=float, default=None, help="minimum signal frequency, signals/hour (env/s8_config: S8_MIN_SIG_PER_HOUR, default: 0.1)")
+    p.add_argument("--as-of", default=None, help="with YYYY-MM, make a snapshot as of the end of that month (env: S8_AS_OF)")
     return p.parse_args()
 from lib.env_paths import get_backtest_data_root
 
@@ -61,7 +61,7 @@ def _resolve_ban_file(data_root: Path, as_of: str) -> Path | None:
 
 
 def _load_ban_set(path: Path) -> set:
-    """Ban YAML の entries から (id, slug) のセットを返す。読めなければ空集合。"""
+    """Return a set of (id, slug) from the entries of the Ban YAML. Empty set if it cannot be read."""
     try:
         import yaml
 
@@ -95,9 +95,9 @@ def _iv(env, k, d):
 
 def _dd_metrics(pips_series: pd.Series) -> dict:
     """
-    abs_dd          : ピークからの最大下落幅（pips絶対値）
-    recovery_factor : total_pips / abs_dd（回収効率）
-    recovery_months : abs_dd / 利益月平均pips（回復にかかる月数推計）
+    abs_dd          : largest drop from the peak (absolute pips)
+    recovery_factor : total_pips / abs_dd (recovery efficiency)
+    recovery_months : abs_dd / average pips of profitable months (estimated months to recover)
     """
     cumsum = pips_series.cumsum()
     peak = cumsum.cummax()
@@ -119,13 +119,13 @@ def _dd_metrics(pips_series: pd.Series) -> dict:
 
 def _pips_tstat(n: pd.Series, total: pd.Series, sq_total: pd.Series) -> pd.Series:
     """
-    1エントリーあたり pips_net の t値 = 平均 / (不偏標準偏差 / sqrt(n))。
-    n < 2 または標準偏差が 0 のときは NaN。
+    t-value of pips_net per entry = mean / (unbiased standard deviation / sqrt(n)).
+    NaN when n < 2 or the standard deviation is 0.
     """
     n = n.astype(float)
     mean = total / n
     var = (sq_total - total * total / n) / (n - 1)
-    # 全エントリーが同値のとき、桁落ちで残る微小な正の分散（倍精度の誤差の桁）を 0 とみなす
+    # When all entries have the same value, treat the tiny positive variance left by cancellation (on the order of double precision error) as 0
     scale = (sq_total / n).clip(lower=1.0)
     var = var.where((n >= 2) & (var > 1e-12 * scale))
     return mean / (var**0.5 / n**0.5)
@@ -220,7 +220,7 @@ def run(args: argparse.Namespace | None = None) -> None:
         flush=True,
     )
 
-    # DD フィルタ（全期間）
+    # DD filter (whole period)
     dd_records = []
     for (sid, slug), grp in df.groupby(["id", "slug"]):
         grp = grp.sort_values(["year", "month"])
@@ -264,13 +264,13 @@ def run(args: argparse.Namespace | None = None) -> None:
     )
 
     passed_keys = set(zip(passed_dd["id"], passed_dd["slug"]))
-    # 行ごとのapply(axis=1)は0行のdf_recentで列情報を失いKeyErrorになるため、
-    # MultiIndex.isinで判定する(0行でも列構造が保たれる)。
+    # A per-row apply(axis=1) loses the column information on a 0-row df_recent and raises KeyError,
+    # so judge with MultiIndex.isin (the column structure is kept even with 0 rows).
     recent_passed = df_recent[
         pd.MultiIndex.from_frame(df_recent[["id", "slug"]]).isin(passed_keys)
     ]
 
-    # 古い s7 の出力は pips_sq_sum_total を持たない。一部の月だけ欠けていても合算できない
+    # Old s7 output has no pips_sq_sum_total. It cannot be summed even if only some months lack it
     has_sq = (
         "pips_sq_sum_total" in recent_passed.columns
         and not recent_passed["pips_sq_sum_total"].isna().any()

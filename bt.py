@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""bt — backtestパイプラインの単一エントリーポイント。
+"""bt — single entry point of the backtest pipeline.
 
-各サブコマンドは core/ 配下の対応スクリプトをサブプロセスで起動し、
-残りの引数はそのまま転送する（例: `bt s5 --tp-pips 40` は
-`core/s5_position_engine.py --tp-pips 40` と等価）。個別スクリプトを
-直接呼ぶ場合と挙動は変わらない。`bt <stage> --help` で各段の引数を確認できる。
+Each subcommand starts the corresponding script under core/ as a subprocess and
+passes the remaining arguments through (e.g. `bt s5 --tp-pips 40` is equivalent to
+`core/s5_position_engine.py --tp-pips 40`). The behavior is the same as calling
+the script directly. `bt <stage> --help` shows the arguments of each stage.
 
-使用例:
+Examples:
   bt s1b                    # JSONL → parquet
-  bt s1c --year 2026        # parquetへ特徴量焼き込み
-  bt s2                     # strategies_md → 戦略ファイル生成（冪等）
+  bt s1c --year 2026        # bake features into parquet
+  bt s2                     # strategies_md → generate strategy files (idempotent)
   bt s3 --months-limit 6
   bt s4 --dry-run
   bt s5 --tp-pips 40 --sl-pips 15
@@ -18,13 +18,13 @@
   bt s8 --rank-months 6 --rf-min 2.5
   bt monthly --month 2026-06
   bt monthly-backfill --months 6
-  bt eval --top 10 --until 2026-06   # 選抜の翌月成績を集計（PIPELINE_ORDER外）
-  bt all                    # S1b〜S8を順に実行（env var設定のみ、引数転送なし）
-  bt flow                   # 対話形式でフェーズを選んで実行（英語プロンプト）
+  bt eval --top 10 --until 2026-06   # summarize next-month results of the selection (outside PIPELINE_ORDER)
+  bt all                    # run S1b–S8 in order (env var settings only, no arguments passed)
+  bt flow                   # choose and run phases interactively (English prompts)
 
-zshの`bt`関数は引数無しで呼ばれると`bt flow`に読み替える（`zsh/bt.sh`）。
-引数ありの呼び出しは従来通り直接dispatchするため、AIやスクリプトからの
-非対話実行はこれまでと変わらない。
+The zsh `bt` function turns a call without arguments into `bt flow` (`zsh/bt.sh`).
+Calls with arguments are dispatched directly, so non-interactive runs from AI and
+scripts are not affected.
 """
 from __future__ import annotations
 
@@ -54,8 +54,8 @@ STAGES = {
 
 PIPELINE_ORDER = ["s1b", "s1c", "s2", "s3", "s4", "s5", "s6", "s7", "s8"]
 
-# 対話メニュー(`bt flow`)向けのフェーズ分割。使いやすさ・変更頻度で
-# S1b〜S8をグルーピングしたもの。PIPELINE_ORDER自体は変えない。
+# Phases for the interactive menu (`bt flow`): S1b–S8 grouped by ease of use and
+# how often they change. PIPELINE_ORDER itself is not changed.
 PHASES: list[tuple[str, list[str]]] = [
     ("Data prep", ["s1b", "s1c"]),
     ("Strategy & entry", ["s2", "s3", "s4"]),
@@ -73,9 +73,9 @@ def _run_stage(name: str, extra_args: list[str]) -> int:
 
 
 def _archive_rank_output() -> None:
-    """s8成功のたびにrank/all/*.csvを rank/all/history/<timestamp>/ へコピーして残す。
-    s8自体は現在のrank/all/*.csvを上書きし続けるだけなので、履歴保持はここで行う
-    （core/s8_strategy_rank.pyの計算・書き込みロジックには手を入れない）。"""
+    """Copy rank/all/*.csv to rank/all/history/<timestamp>/ each time s8 succeeds.
+    s8 itself only keeps overwriting the current rank/all/*.csv, so the history is kept here
+    (the calculation and writing logic of core/s8_strategy_rank.py is left alone)."""
     from lib.env_paths import get_backtest_data_root
 
     rank_all = get_backtest_data_root() / "rank" / "all"
@@ -181,8 +181,8 @@ def _print_csv(path: Path) -> None:
 
 
 def _result_entries() -> list[tuple[str, Path]]:
-    """`bt flow`のView resultsで選べる結果ディレクトリ一覧。
-    rank/all(最新) → rank/all/history/<timestamp>(古い順)→ monthly/<YYYY-MM> の順。"""
+    """List of the result directories that View results of `bt flow` can choose from.
+    In the order rank/all (latest) → rank/all/history/<timestamp> (oldest first) → monthly/<YYYY-MM>."""
     from lib.env_paths import get_backtest_data_root
 
     root = get_backtest_data_root()

@@ -1,19 +1,19 @@
 # rsi_zone
 
-## 思想
+## Idea
 
-RSIが中立(50)から一定距離以上離れたら、行き過ぎからの反転を狙う。オシレーター系の最も基本的な逆張り仮説で、カタログ運用のリファレンス例として置く(教科書的なダミー値。実運用のkindは非公開)。
+When RSI moves a certain distance or more away from neutral (50), aim for a reversal from the overshoot. It is the most basic contrarian hypothesis of oscillators, placed as a reference example of how to run the catalog (textbook dummy values; the kinds in live operation are private).
 
-## 親カテゴリでの位置
+## Position in the parent category
 
-`oscillator/` カテゴリの導入例。RSIという単一指標のみで完結し、他のoscillator系kind(例: ストキャスティクス・CCIベース)が追加されても、指標の選び方で住み分けが取れる想定。
+The introductory example of the `oscillator/` category. It is complete with a single indicator, RSI, and even if other oscillator kinds (e.g. based on stochastics or CCI) are added, they are expected to be separated by the choice of indicator.
 
-## パラメータ根拠
+## Parameter rationale
 
-- `rsi_period`: 14(標準的な既定値)・21(ノイズを減らした緩やかな版)の2点。
-- `distance_from_mid`: 20/25/30。20は反応が早いぶんダマシが増え、30は反応は遅いが行き過ぎの確度が上がる、という強度違いの3点。
+- `rsi_period`: 2 points, 14 (the standard default) and 21 (a gentler version with less noise).
+- `distance_from_mid`: 20/25/30. 3 points of different strength: 20 reacts quickly but gives more false signals, and 30 reacts slowly but is more certain to be an overshoot.
 
-## 弱点・留意点
+## Weaknesses and caveats
 
-- 強いトレンド相場ではRSIが中立から離れたまま張り付き、逆張りが機能しにくい(トレンドフィルタ無しの単純kindであるため)。
-- レンジ相場向けの仮説であり、レジーム判定と組み合わせない単体運用では誤検知が増える。
+- In strongly trending markets RSI stays stuck away from neutral, and going contrarian does not work well (because it is a simple kind without a trend filter).
+- It is a hypothesis for ranging markets, and false detections increase when it is run alone without combining it with regime judgment.

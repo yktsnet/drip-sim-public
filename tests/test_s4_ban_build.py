@@ -211,8 +211,8 @@ def test_run_jaccard_dedup_bans_near_duplicate_strategy(monkeypatch, tmp_path):
 
 # Guarantee: S4 run does not corrupt the existing Ban output and leaves no new file even if an exception occurs while writing the Ban yaml.
 def test_run_write_failure_leaves_existing_ban_output_untouched(monkeypatch, tmp_path):
-    """ban yaml書き込みは一時ファイル→os.replaceの手順を踏むため、書き込み中に例外が
-    起きても既存のban出力（実際の出力パス）は壊れた状態で残らない（atomic write契約, conventions.md）。"""
+    """Writing the ban yaml goes through a temporary file → os.replace, so the existing ban output
+    (at the real output path) is not left broken even if an exception occurs while writing (atomic write contract, CLAUDE.md)."""
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
     parquet_root = tmp_path / "parquet_data" / "year=2026"
@@ -238,7 +238,7 @@ def test_run_write_failure_leaves_existing_ban_output_untouched(monkeypatch, tmp
 
 
 def _setup_two_months(tmp_path, jan_entries, feb_entries):
-    """1月・2月それぞれ100バーの parquet と、slug 'x' の positions を作る。"""
+    """Make parquet with 100 bars each for January and February, and the positions of slug 'x'."""
     for month, start in ((1, "2026-01-05"), (2, "2026-02-02")):
         d = tmp_path / "parquet_data" / "year=2026"
         d.mkdir(parents=True, exist_ok=True)
@@ -268,12 +268,12 @@ def test_list_recent_parquet_as_of_drops_later_months(tmp_path):
 # Guarantee: S4 run, when passed as_of, does not use positions of months after that month for the judgment.
 def test_run_as_of_ignores_positions_after_as_of(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
-    # 1月は健全なエントリー率、2月はエントリーが無い（as-of を外すと low_rate になる）
+    # January has a healthy entry rate and February has no entries (without as-of it becomes low_rate)
     jan = pd.date_range("2026-01-05", periods=30, freq="10min", tz="UTC")
     _setup_two_months(tmp_path, jan, None)
     _write_positions(tmp_path / "positions", "rsi_zone", "x", 2026, 2, ["2026-02-02T23:00:00Z"])
 
-    # 1月だけなら率 0.3 で通り、2月が混ざると (30+1)/200=0.155 で min_rate=0.2 を下回る
+    # With January alone it passes at rate 0.3; with February mixed in, (30+1)/200=0.155 falls below min_rate=0.2
     s4.run(months=2, min_rate=0.2, max_rate=0.9, jaccard_thr=0.99, dry_run=False, as_of="2026-01")
 
     out = tmp_path / "ban" / "asof" / "2026-01" / "entry_ban_all.yaml"
@@ -282,7 +282,7 @@ def test_run_as_of_ignores_positions_after_as_of(monkeypatch, tmp_path):
     assert doc["entries"] == []
     assert list((tmp_path / "ban").glob("entry_ban_all_*.yaml")) == []
 
-    # as-of 無しなら2月も判定に入り、率が下がって low_rate になる
+    # Without as-of, February is included in the judgment, the rate drops and it becomes low_rate
     s4.run(months=2, min_rate=0.2, max_rate=0.9, jaccard_thr=0.99, dry_run=False)
     doc = yaml.safe_load(next((tmp_path / "ban").glob("entry_ban_all_*.yaml")).read_text())
     assert {e["slug"]: e["reason"] for e in doc["entries"]} == {"x": "low_rate"}
@@ -299,7 +299,7 @@ def test_run_as_of_rerun_overwrites_same_file(monkeypatch, tmp_path):
     out = tmp_path / "ban" / "asof" / "2026-01" / "entry_ban_all.yaml"
     assert yaml.safe_load(out.read_text())["entries"] == []
 
-    # 閾値を変えて同じ as-of で再実行すると、同じパスが新しい内容で置き換わる
+    # Running again with a different threshold and the same as-of replaces the same path with the new content
     s4.run(months=1, min_rate=0.9, max_rate=0.95, jaccard_thr=0.99, dry_run=False, as_of="2026-01")
     assert [p for p in out.parent.iterdir()] == [out]
     assert [e["reason"] for e in yaml.safe_load(out.read_text())["entries"]] == ["low_rate"]
@@ -346,7 +346,7 @@ def test_run_jaccard_dedup_only_among_rate_ok_strategies(monkeypatch, tmp_path):
     pd.DataFrame({"time_utc": times}).to_parquet(parquet_root / "01.parquet", index=False)
 
     positions_root = tmp_path / "positions"
-    # a_busy は high_rate で落ちる。b_ok の時刻は a_busy に含まれ jaccard = 30/95 > 0.3
+    # a_busy is dropped as high_rate. The times of b_ok are contained in a_busy, and jaccard = 30/95 > 0.3
     busy_times = pd.date_range("2026-01-05", periods=95, freq="5min", tz="UTC")
     ok_times = busy_times[:30]
     _write_positions(positions_root, "rsi_zone", "a_busy", 2026, 1, busy_times)

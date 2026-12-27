@@ -1,15 +1,15 @@
 """
-s6_position_pips.py — K4b相当: pips計算
+s6_position_pips.py — equivalent to K4b: pips calculation
 
-pos_events/ の各 parquet に pips_net 列を付与して上書きする。
+Adds a pips_net column to each parquet in pos_events/ and overwrites it.
 
-計算ルール:
-  type=open  行 → pips_net = None
-  type=close 行 → pips_gross = sign × (close_price - entry) / PIP_SIZE
-                  （TP/SL で閉じた行も同じ。S5 が close_price に TP/SL の価格を入れている）
+Calculation rules:
+  type=open  rows → pips_net = None
+  type=close rows → pips_gross = sign × (close_price - entry) / PIP_SIZE
+                  (the same for rows closed by TP/SL: S5 puts the TP/SL price in close_price)
   pips_net = pips_gross - SPREAD_PIPS
 
-環境変数:
+Environment variables:
   PIP_SIZE      (default: 0.01)
   SPREAD_PIPS   (default: 0.3)
   S6_JOBS       (default: auto)
@@ -33,14 +33,14 @@ META_KEY_S6 = META_PREFIX + "s6"
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S6: pips_net列の付与")
+    p = argparse.ArgumentParser(description="S6: add the pips_net column")
     add_trading_args(p, spread=True)
-    # TP/SL は S5 が close_price に反映済みで、S6 は価格差から pips を出す。
-    # 共通引数として受け取るだけで、S6 の結果には使わない。
+    # S5 has already reflected TP/SL in close_price, and S6 gets pips from the price difference.
+    # They are only accepted as shared arguments and are not used for the result of S6.
     for action in p._actions:
         if action.dest in ("tp_pips", "sl_pips"):
-            action.help = "S6 では使わない（S5 に渡した値が close_price に入っている）"
-    p.add_argument("--jobs", type=int, default=None, help="並列プロセス数 (env: S6_JOBS, default: cpu_count)")
+            action.help = "not used by S6 (the value passed to S5 is already in close_price)"
+    p.add_argument("--jobs", type=int, default=None, help="number of parallel processes (env: S6_JOBS, default: cpu_count)")
     return p.parse_args()
 
 
@@ -92,7 +92,7 @@ def _process_one(path: Path, env: dict) -> str:
         meta = read_meta(path)
         df = pd.read_parquet(path)
 
-        # 引数を残していない旧いファイルは meta が空なので、付け直す
+        # Old files that did not keep the arguments have empty meta, so the column is added again
         if "pips_net" in df.columns and meta.get(META_KEY_S6) == params:
             return "skipped"
 

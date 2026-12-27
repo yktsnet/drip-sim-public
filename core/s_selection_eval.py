@@ -1,18 +1,18 @@
 """
-s_selection_eval.py — 選抜の当たり具合の集計
+s_selection_eval.py — summarize how well the selection worked
 
-各月末のスナップショット（rank/all/snapshots/<M>/ の rank_by_*.csv）で選ばれた候補が、
-翌月（M+1）にどれだけ稼いだかを、全候補と比べて月ごとに集計する。
-翌月の成績は s7 の monthly_all.csv の pips_sum_total で測る。
+For the candidates selected in the snapshot of each month end (rank_by_*.csv in rank/all/snapshots/<M>/),
+summarizes per month how much they earned in the next month (M+1), compared with all candidates.
+Next-month results are measured with pips_sum_total of monthly_all.csv from s7.
 
-  母集団          : M 以前の月次 CSV に一度でも現れた候補
-  M+1 に行が無い候補 : 0 pips として扱う
-  対象の月         : M+1 の月次データがある月だけ
+  Population                      : candidates that appeared at least once in the monthly CSVs up to M
+  Candidates with no row in M+1   : treated as 0 pips
+  Target months                   : only months for which the monthly data of M+1 exists
 
-出力:
-  rank/all/eval/selection_eval.csv （1行 = スナップショット月 × 順位ファイル）
+Output:
+  rank/all/eval/selection_eval.csv (1 row = snapshot month × ranking file)
 
-使い方:
+Usage:
   python3 s_selection_eval.py [--top 10] [--from YYYY-MM] [--until YYYY-MM]
 """
 
@@ -52,10 +52,10 @@ def _month_arg(value: str) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="選抜の当たり具合（翌月の成績）を月ごとに集計")
-    p.add_argument("--top", type=int, default=10, help="上位K件の集計に使う件数 (default: 10)")
-    p.add_argument("--from", dest="from_month", type=_month_arg, default=None, help="対象とするスナップショット月の下限 YYYY-MM")
-    p.add_argument("--until", dest="until_month", type=_month_arg, default=None, help="対象とするスナップショット月の上限 YYYY-MM")
+    p = argparse.ArgumentParser(description="summarize per month how well the selection worked (next-month results)")
+    p.add_argument("--top", type=int, default=10, help="number of candidates used for the top-K summary (default: 10)")
+    p.add_argument("--from", dest="from_month", type=_month_arg, default=None, help="earliest snapshot month to include, YYYY-MM")
+    p.add_argument("--until", dest="until_month", type=_month_arg, default=None, help="latest snapshot month to include, YYYY-MM")
     return p.parse_args()
 
 
@@ -71,7 +71,7 @@ def _next_month(month: str) -> str:
 
 
 def _spearman(rank: pd.Series, pips: pd.Series) -> float:
-    """順位（小さい=良い）と翌月 pips の Spearman 相関。当たっていれば正。3 件未満・片方が定数なら NaN。"""
+    """Spearman correlation between the rank (smaller = better) and next-month pips. Positive if the selection works. NaN if there are fewer than 3 items or either side is constant."""
     if len(rank) < 3:
         return float("nan")
     rx = rank.rank().to_numpy(dtype=float)
@@ -85,7 +85,7 @@ def _spearman(rank: pd.Series, pips: pd.Series) -> float:
 
 
 def _load_monthly(summary_root: Path) -> pd.DataFrame:
-    """候補×月の pips_sum_total。列: id, slug, ym, pips。"""
+    """pips_sum_total per candidate × month. Columns: id, slug, ym, pips."""
     frames = []
     for f in sorted(summary_root.rglob("monthly_all.csv")):
         try:
@@ -119,7 +119,7 @@ def _evaluate(
     next_pips: pd.Series,
     top: int,
 ) -> dict:
-    """1 つの順位ファイルを翌月の成績で評価した 1 行を返す。"""
+    """Return one row that evaluates one ranking file with the next-month results."""
     if "rank" in sel.columns:
         sel = sel.sort_values("rank", kind="stable")
     sel = sel.reset_index(drop=True)

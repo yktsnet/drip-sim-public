@@ -1,14 +1,14 @@
 """
-rsi_zone - RSI が中立から離れた領域での反転
+rsi_zone - Reversal in the zone where RSI is away from neutral
 
-詳細思想は SPEC.md を参照。
+See SPEC.md for the detailed idea.
 """
 import pandas as pd
 import numpy as np
 
 KIND = "rsi_zone"
 CATEGORY = "oscillator"
-DESCRIPTION = "RSI が中立から離れた領域での反転"
+DESCRIPTION = "Reversal in the zone where RSI is away from neutral"
 
 PARAMS_GRID = {
     "rsi_period": [14, 21],

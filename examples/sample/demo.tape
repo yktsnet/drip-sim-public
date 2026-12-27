@@ -1,7 +1,7 @@
 # VHS demo: drip-sim
-# 生成: リポルートで `nix-shell -p vhs "python3.withPackages(ps: with ps; [pandas numpy pyarrow pyyaml])" --run 'vhs examples/sample/demo.tape'`
-# 示したいこと: template.pyのPARAMS_GRID(直積展開元)から、s2が戦略ファイルを機械的に生成する
-# 尺規範: 10秒前後
+# Generate: at the repo root, `nix-shell -p vhs "python3.withPackages(ps: with ps; [pandas numpy pyarrow pyyaml])" --run 'vhs examples/sample/demo.tape'`
+# What to show: s2 mechanically generates strategy files from PARAMS_GRID (the source of the Cartesian product) in template.py
+# Target length: about 10 seconds
 
 Output examples/sample/demo.gif
 
