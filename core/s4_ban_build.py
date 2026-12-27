@@ -1,5 +1,5 @@
 """
-s4_ban_build.py — generate the ALL Ban list + Jaccard deduplication
+s4_ban_build.py: generate the ALL Ban list + Jaccard deduplication
 
 Processing flow:
   1. Read positions/ of the latest N months and calculate the entry rate over ALL
@@ -76,7 +76,7 @@ def _jaccard_dedup(
     thr: float,
 ) -> tuple[list[str], list[str]]:
     """
-    Treats a pair with Jaccard >= thr as duplicates and excludes the latter.
+    Treats a pair with Jaccard >= thr as duplicates and excludes the second of the two.
     Returns: (list of keys to keep, list of excluded keys)
     """
     keys = list(strategy_timestamps.keys())
@@ -129,7 +129,7 @@ def run(
         flush=True,
     )
 
-    # Number of all bars in 00:00-17:00 for each month
+    # Total bars in 00:00-17:00 per month
     bars_by_m: dict[tuple, int] = {}
     for pf in parquet_files:
         ym = _parse_year_month(pf)

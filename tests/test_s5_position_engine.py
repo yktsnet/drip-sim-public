@@ -240,7 +240,7 @@ def test_process_one_recomputes_output_without_recorded_args(tmp_path):
     parquet_root, positions_root, events_root = _setup_month(tmp_path)
     out_path = events_root / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
     out_path.parent.mkdir(parents=True)
-    # Output that did not keep the trading arguments it was made with
+    # Output with no record of the trading arguments it was made with
     pd.DataFrame({"type": ["open"]}).to_parquet(out_path, index=False)
 
     assert _process(tmp_path, {}) == "wrote"

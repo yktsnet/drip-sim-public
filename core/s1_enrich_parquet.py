@@ -1,8 +1,8 @@
 """
-core/s1_enrich_parquet.py — S1c: bake features into Parquet in advance
+core/s1_enrich_parquet.py (S1c): bake features into Parquet in advance
 
-- Appends only the missing columns among those in precompute of import/feature_registry.yaml, and replaces the file atomically
-- If the registry has a column that compute_all does not calculate, fails and names it
+- Appends only the missing columns among those listed under precompute in import/feature_registry.yaml, and replaces the file atomically
+- Fails, naming the column, if the registry lists one that compute_all does not calculate
 - Skips months that already have all columns (idempotent)
 - Output: files=N added_total=N
 """
@@ -21,7 +21,7 @@ from lib.features import compute_all
 
 
 class RegistryMismatch(ValueError):
-    """precompute of the registry has columns that compute_all does not calculate."""
+    """The registry's precompute list has columns that compute_all does not calculate."""
 
 
 def parse_args() -> argparse.Namespace:
@@ -43,13 +43,13 @@ def _load_parquet(path: Path) -> pd.DataFrame | None:
 
 
 def registry_columns() -> list[str]:
-    """Names of the columns to bake in. precompute of import/feature_registry.yaml is the single source of truth."""
+    """Names of the columns to bake in. The precompute list in import/feature_registry.yaml is the single source of truth."""
     specs = precompute_specs(get_import_root() / "feature_registry.yaml")
     return [n for n in (_row_name(r) for r in specs) if n]
 
 
 def _enrich_file(path: Path, columns: list[str] | None = None) -> int:
-    """Append the registry columns that are missing and replace atomically. Returns the number of columns added."""
+    """Append the missing registry columns and replace the file atomically. Returns the number of columns added."""
     if columns is None:
         columns = registry_columns()
     df = _load_parquet(path)
@@ -89,7 +89,7 @@ def main(args: argparse.Namespace | None = None) -> None:
 
     parquet_root = get_parquet_root()
     paths = sorted(parquet_root.rglob("*.parquet"))
-    # Exclude the cal_ prefix (custom of bt/)
+    # Skip files with the cal_ prefix (a bt/ convention)
     paths = [p for p in paths if not p.name.startswith("cal_")]
 
     year_only = args.year or os.environ.get("YEAR_ONLY", "").strip()

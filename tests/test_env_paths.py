@@ -17,7 +17,7 @@ def test_env_override(monkeypatch, tmp_path):
 
 # Guarantee: get_backtest_data_root() returns ~/drip_sim_data if DRIP_SIM_DATA is whitespace only.
 def test_env_whitespace_only_falls_back_to_default(monkeypatch):
-    """If DRIP_SIM_DATA is only whitespace, it is treated as the default (~/drip_sim_data)."""
+    """A whitespace-only DRIP_SIM_DATA falls back to the default (~/drip_sim_data)."""
     monkeypatch.setenv("DRIP_SIM_DATA", "   ")
     assert env_paths.get_backtest_data_root() == Path.home() / "drip_sim_data"
 

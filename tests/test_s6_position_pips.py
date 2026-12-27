@@ -16,7 +16,7 @@ def test_fv_iv_defaults_and_fallback():
 # Guarantee: S6 _calc_pips sets pips_net of a closed row to (close_price - entry) / PIP_SIZE with the sign of the trade direction (BUY or SELL), minus SPREAD_PIPS.
 # Guarantee: S6 _calc_pips uses the price difference also for rows closed by TP or SL, and does not use RR_TP_PIPS or RR_SL_PIPS.
 def test_calc_pips_tp_and_sl_are_computed_from_price_delta_not_args():
-    # Whatever is passed as the TP/SL arguments, the price difference (40 pips / 15 pips) comes out as is
+    # The TP/SL arguments have no effect: the result is the price difference (40 pips / 15 pips)
     env = {"RR_TP_PIPS": "30", "RR_SL_PIPS": "10", "PIP_SIZE": "0.01", "SPREAD_PIPS": "0.3"}
     df = pd.DataFrame([
         {"type": "open", "abnormal": "", "side": "BUY", "close_price": None, "entry": 100.0},
@@ -97,7 +97,7 @@ def test_process_one_recomputes_when_spread_or_pip_size_changes(tmp_path):
 
 # Guarantee: S6 _process_one adds pips_net again for a file that does not record the values used to add it.
 def test_process_one_recomputes_file_that_has_pips_net_but_no_recorded_args(tmp_path):
-    # A file whose pips_net is filled but that did not keep the arguments it was added with
+    # A file with pips_net filled in but no record of the arguments used to add it
     path = tmp_path / "01.parquet"
     pd.DataFrame([
         {"type": "close", "abnormal": "TP", "side": "BUY", "close_price": 100.3, "entry": 100.0, "pips_net": 99.0},

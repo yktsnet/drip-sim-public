@@ -1,4 +1,4 @@
-"""Script that generates synthetic M5 bar data.
+"""Generate synthetic M5 bar data.
 
 Fictional OHLC data generated with a seeded random walk. It is not real market data.
 The output follows the `*_m5_*.jsonl` naming rule that s1b (core/s1_export_parquet.py) reads.
@@ -6,8 +6,9 @@ The output follows the `*_m5_*.jsonl` naming rule that s1b (core/s1_export_parqu
 Usage:
     python3 examples/sample/generate_data.py
 
-The price series is the same every time because the seed is fixed, but the start date is a recent Monday
-counted back from the time of the run (3 weeks ago), so that it falls within the default ranking window of s8 (latest 12 months).
+The fixed seed gives the same price series on every run. The start date, however, is counted back from
+the time of the run (the Monday 3 weeks before this week's), so that the data falls within s8's default
+ranking window (latest 12 months).
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ def _last_monday_weeks_ago(weeks: int) -> datetime:
     return monday - timedelta(weeks=weeks)
 
 
-START = _last_monday_weeks_ago(3)  # 3 weeks before the latest Monday (to fit the default rank-months=12 of bt.py s8)
+START = _last_monday_weeks_ago(3)  # 3 weeks before this week's Monday (to fit bt.py s8's default rank-months=12)
 OUT_PATH = Path(__file__).resolve().parent / "data" / f"sample_m5_{START.year}.jsonl"
 SESSION_START_MIN = 0     # 00:00 UTC
 SESSION_END_MIN = 17 * 60  # 17:00 UTC

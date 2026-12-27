@@ -1,7 +1,7 @@
 """
 generated_strategy.py
 Implementation of apply_kind_strategy, called from the strategy files.
-If a column does not exist in the Parquet, it is calculated dynamically from the column name pattern.
+A column missing from the Parquet is calculated on the fly from its name pattern.
 """
 
 from typing import Any
@@ -62,7 +62,7 @@ def _resolve(df: pd.DataFrame, x: Any, params: dict):
     computed = _compute_feature(df, x)
     if computed is not None:
         return computed
-    # If it cannot be resolved, return the column name string as is (the caller detects the error)
+    # Unresolved: return the name as a string and let the caller detect the error
     return x
 
 

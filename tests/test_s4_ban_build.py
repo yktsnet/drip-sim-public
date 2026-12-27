@@ -211,7 +211,7 @@ def test_run_jaccard_dedup_bans_near_duplicate_strategy(monkeypatch, tmp_path):
 
 # Guarantee: S4 run does not corrupt the existing Ban output and leaves no new file even if an exception occurs while writing the Ban yaml.
 def test_run_write_failure_leaves_existing_ban_output_untouched(monkeypatch, tmp_path):
-    """Writing the ban yaml goes through a temporary file → os.replace, so the existing ban output
+    """The ban yaml is written to a temporary file and moved with os.replace, so the existing ban output
     (at the real output path) is not left broken even if an exception occurs while writing (atomic write contract, CLAUDE.md)."""
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
@@ -268,7 +268,7 @@ def test_list_recent_parquet_as_of_drops_later_months(tmp_path):
 # Guarantee: S4 run, when passed as_of, does not use positions of months after that month for the judgment.
 def test_run_as_of_ignores_positions_after_as_of(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
-    # January has a healthy entry rate and February has no entries (without as-of it becomes low_rate)
+    # January has a healthy entry rate and February has only one entry (without as-of it becomes low_rate)
     jan = pd.date_range("2026-01-05", periods=30, freq="10min", tz="UTC")
     _setup_two_months(tmp_path, jan, None)
     _write_positions(tmp_path / "positions", "rsi_zone", "x", 2026, 2, ["2026-02-02T23:00:00Z"])
@@ -346,7 +346,7 @@ def test_run_jaccard_dedup_only_among_rate_ok_strategies(monkeypatch, tmp_path):
     pd.DataFrame({"time_utc": times}).to_parquet(parquet_root / "01.parquet", index=False)
 
     positions_root = tmp_path / "positions"
-    # a_busy is dropped as high_rate. The times of b_ok are contained in a_busy, and jaccard = 30/95 > 0.3
+    # a_busy is dropped as high_rate. b_ok's times are a subset of a_busy's, and jaccard = 30/95 > 0.3
     busy_times = pd.date_range("2026-01-05", periods=95, freq="5min", tz="UTC")
     ok_times = busy_times[:30]
     _write_positions(positions_root, "rsi_zone", "a_busy", 2026, 1, busy_times)

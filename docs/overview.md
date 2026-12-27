@@ -1,16 +1,16 @@
 # Overview of drip-sim
 
 A map for people reading this repo for the first time. It describes what goes in and what comes out, what each stage judges, and by which criteria strategy candidates survive or are dropped.
-It assumes you know Python, pandas and the basics of FX backtesting (pips, TP/SL), and skips them. The list of commands is in the [README](../README.md),
-the reasons for the decisions in [design-decisions.md](design-decisions.md), and how to write strategies in [strategies_md/HOWTO.md](../strategies_md/HOWTO.md).
+It skips Python, pandas, and the basics of FX backtesting (pips, TP/SL). See the [README](../README.md) for the list of commands,
+[design-decisions.md](design-decisions.md) for the reasons behind the decisions, and [strategies_md/HOWTO.md](../strategies_md/HOWTO.md) for how to write strategies.
 
 ## In a nutshell
 
-It takes M5 price data and strategy templates (kinds) that state conditions. It expands the parameters of the kinds exhaustively into many strategy candidates,
-backtests all candidates on the same data, drops candidates that are alike or have unstable results, and turns the rest into a ranking.
+drip-sim takes M5 price data and strategy templates (kinds) that describe conditions. It expands every parameter combination of each kind into a strategy candidate,
+backtests all candidates on the same data, drops those that resemble each other or have unstable results, and ranks the rest.
 
-The answer is not one winning strategy but the ranking at that point in time. It is rebuilt every time data or kinds are added, and it can also measure
-whether the rankings made as of each past month end were right in the following month.
+The output is not a single winning strategy but the ranking as of that moment. You rebuild it every time you add data or kinds, and you can also measure
+whether the rankings as of each past month end held up in the following month.
 
 ## Flow of use
 
@@ -29,7 +29,7 @@ flowchart TD
 2. Put kinds in `strategies_md/<category>/<kind>/`. The repo has only the dummy `oscillator/rsi_zone`
 3. Run S1b–S8 in order with `bt all` and read the rankings in `rank/all/`
 
-Each stage can be run one at a time with `bt <stage>`. The arguments differ by stage, and `bt all` takes no arguments, so to change the defaults use environment variables or run the stages one at a time.
+You can run stages one at a time with `bt <stage>`. Each stage takes different arguments and `bt all` takes none, so to change the defaults, use environment variables or run the stages individually.
 
 ## Where data is placed
 
@@ -45,7 +45,7 @@ Everything goes under `$DRIP_SIM_DATA` (default `~/drip_sim_data`). No output is
 | `pos_events/<kind>/<slug>/year=YYYY/MM.parquet` | S5, S6 | Open and close events and pips |
 | `summary/all/YYYY/` | S7 | Monthly, quarterly and yearly summary CSVs per candidate |
 | `rank/all/` | S8 | Rankings and the list of candidates dropped by DD |
-| `rank/all/history/<time>/` | `bt.py` | Copies of the rankings, made each time `bt s8` succeeds |
+| `rank/all/history/<time>/` | `bt.py` | Copies of the rankings, saved each time `bt s8` succeeds |
 | `rank/all/snapshots/YYYY-MM/` | S8 (as-of) | Rankings as of the end of that month |
 | `monthly/YYYY-MM/ALL/` | monthly sim | Results of running the snapshot candidates day by day in the next month |
 | `rank/all/eval/` | eval | How well the selection worked |
@@ -55,26 +55,26 @@ Everything goes under `$DRIP_SIM_DATA` (default `~/drip_sim_data`). No output is
 | Stage | Input → output | What it decides |
 |---|---|---|
 | S1b | JSONL → parquet | Sorts by time, keeps the later row for duplicates of the same time, and splits by month |
-| S1c | parquet → parquet | Of the features in `precompute` of `import/feature_registry.yaml` (RSI, EMA, ATR, etc.), calculates and adds only the missing columns with `compute_all` in `lib/features.py`. Fails if the registry has a column that `compute_all` does not calculate |
-| S2 | kind → strategy files | Turns each set in the Cartesian product of `PARAMS_GRID` into a file. Sets whose required features are not in `import/feature_registry.yaml` are not made |
-| S3 | strategy × month → entries | Applies the strategy's `apply_entry_flag` and, of the bars with an entry, keeps only those whose minute is a multiple of 30 |
+| S1c | parquet → parquet | Takes the features listed under `precompute` in `import/feature_registry.yaml` (RSI, EMA, ATR, etc.), and calculates and adds only the missing columns with `compute_all` in `lib/features.py`. Fails if the registry has a column that `compute_all` does not calculate |
+| S2 | kind → strategy files | Writes one file per combination in the Cartesian product of `PARAMS_GRID`. Skips combinations whose required features are not in `import/feature_registry.yaml` |
+| S3 | strategy × month → entries | Applies the strategy's `apply_entry_flag` and keeps only the entry bars whose minute is a multiple of 30 |
 | S4 | entries → Ban | Drops candidates with an extreme entry rate and candidates whose entry times overlap heavily with other candidates |
-| S5 | entries + prices → events | Opens at the open of the next bar and closes by TP, SL, EOD, etc. |
+| S5 | entries + prices → events | Opens at the open of the next bar and closes on TP, SL, EOD, a sudden move, or an opposite entry |
 | S6 | events → pips | Adds pips, with the spread subtracted, to each closed event |
 | S7 | pips → summary | Produces the number of entries, total pips and sum of squares per candidate × month |
 | S8 | summary → rankings | Drops by Ban and the DD criteria, and sorts the rest by recent results |
 
 ### How S5 opens and closes
 
-- An entry raised by S3 is opened at the open of the next bar. It is not opened at the price of the bar that raised it, to avoid look-ahead
-- Positions can be opened on bars in 00:00–17:00 UTC, up to 3 at the same time in the same direction (`--max-entries`)
-- When an entry in the opposite direction comes, no new position is opened; one position of the opposite direction is closed at that open (`NET`)
-- TP is 30 pips by default and SL is 10 pips by default (`--tp-pips`, `--sl-pips`). If both are reached in the same bar, it is treated as SL
-- On a bar with a range of 30 pips or more, everything is closed at the close (`SPARK`), and no position is opened for 3 bars including that bar
-- On the 17:00 UTC bar, everything left is closed at the close (`EOD`)
+- An entry from S3 opens at the next bar's open, not at a price of the signal bar, to avoid look-ahead
+- Positions can be opened on bars in 00:00–17:00 UTC, with at most 3 open in the same direction (`--max-entries`)
+- An entry against an open position opens nothing new; it closes one of those positions at that open (`NET`)
+- TP defaults to 30 pips and SL to 10 pips (`--tp-pips`, `--sl-pips`). If one bar reaches both, it counts as SL
+- A bar with a range of 30 pips or more closes everything at its close (`SPARK`), and nothing opens for 3 bars, that bar included
+- The 17:00 UTC bar closes everything left at its close (`EOD`)
 
-S6 gets the pips of a closed event from the difference between the closing price and the opening price, and subtracts the spread (default 0.3 pips). For events closed by TP or SL,
-S5 puts the TP or SL price in as the closing price, so the TP and SL values need to be passed only to S5.
+S6 calculates each closed event's pips from the difference between the closing and opening prices, then subtracts the spread (default 0.3 pips). For events closed by TP or SL,
+S5 records the TP or SL price as the closing price, so you only need to pass the TP and SL values to S5.
 
 ## Criteria for a candidate to survive
 
@@ -97,10 +97,10 @@ flowchart TD
 All numbers in the figure are defaults and can be changed with the arguments of each stage.
 
 - **Entry rate (S4)**: the number of entries in the latest 3 months (`--months`) divided by the number of bars in 00:00–17:00 UTC
-- **Jaccard duplication (S4)**: looks at the candidates that passed the entry rate in order of name, and if the Jaccard coefficient (intersection ÷ union) of entry times with a candidate kept earlier is
+- **Jaccard duplication (S4)**: goes through the candidates that passed the entry rate in name order. If the Jaccard coefficient (intersection ÷ union) of a candidate's entry times with those of a candidate already kept is
   0.3 or more, drops the later one
-- **Applying the Ban (S8)**: S4 only writes the candidates to drop to YAML; it is S8 that removes them. By default S3 ignores the Ban and calculates all candidates
-- **DD criteria (S8)**: accumulates the monthly pips of a candidate over the whole period and takes the maximum drawdown (abs_dd). Recovery Factor is total pips ÷ abs_dd,
+- **Applying the Ban (S8)**: S4 only writes the candidates to drop to YAML; S8 removes them. By default S3 ignores the Ban and calculates all candidates
+- **DD criteria (S8)**: accumulates a candidate's monthly pips over the whole period and takes the maximum drawdown (abs_dd). Recovery Factor is total pips ÷ abs_dd,
   and recovery months is abs_dd ÷ the average pips of profitable months
 - **Signal frequency (S8)**: converts the number of entries in the latest 12 months (`--rank-months`) to a per-hour figure. M5 has 12 bars per hour, so the number of bars ÷ 12 is the number of hours
 
@@ -112,20 +112,20 @@ The rankings sort the same candidates in 3 ways.
 | `rank_by_pips_sum.csv` | Total pips over the latest 12 months |
 | `rank_by_tstat.csv` | t-value of pips per entry (mean ÷ standard error) |
 
-The DD criteria are measured over the whole period and the ranking over the latest 12 months, so candidates that have been stable for a long time and are still earning come to the top.
+The DD criteria are measured over the whole period and the ranking over the latest 12 months, so the top goes to candidates that have been stable for a long time and are still earning.
 
 ## Checking whether the selection works
 
-The rankings of `bt all` are made by looking at all the data at hand. What would have happened if this selection had been used at some point in the past is measured with `bt monthly-backfill` and `bt eval`.
+`bt all` builds its rankings from all the data you have. To measure what would have happened if you had used this selection at some point in the past, use `bt monthly-backfill` and `bt eval`.
 
-`bt monthly-backfill` runs the following for each month end M of the 12 months (`--months`) going back from the previous month.
+`bt monthly-backfill` runs these steps for each month end M of the 12 months (`--months`) up to the previous month.
 
-1. `s4 --as-of M`: makes the Ban only from the months up to M and writes it to `ban/asof/M/`
-2. Runs `s8` with `S8_AS_OF=M`: calculates the DD criteria and rankings only from the months up to M and writes them to `rank/all/snapshots/M/`
-3. Monthly sim (`bt monthly`): runs the candidates in the snapshot of M whose average pips is 0.3 or more on each weekday of M+1 and writes to `monthly/`
+1. `s4 --as-of M`: builds the Ban from the months up to M only and writes it to `ban/asof/M/`
+2. Runs `s8` with `S8_AS_OF=M`: calculates the DD criteria and rankings from the months up to M only and writes them to `rank/all/snapshots/M/`
+3. Monthly sim (`bt monthly`): runs the candidates in M's snapshot whose average pips is 0.3 or more on each weekday of M+1 and writes to `monthly/`
 
-`bt eval` measures, with the monthly summary of S7, how much the candidates selected in the rankings of each snapshot earned in M+1. They are compared with
-all candidates that appeared at least once in the monthly summaries up to M. One row is snapshot month × ranking file, and the main columns are as follows.
+`bt eval` uses S7's monthly summary to measure how much the candidates selected in each snapshot's rankings earned in M+1, compared with
+all candidates that appeared at least once in the monthly summaries up to M. Each row is one snapshot month × ranking file. The main columns are:
 
 | Column | Meaning |
 |---|---|
@@ -135,16 +135,16 @@ all candidates that appeared at least once in the monthly summaries up to M. One
 
 If `sel_minus_univ` is positive in many months and `rank_corr` is positive, the selection is predicting next-month results.
 
-`bt eval` uses the monthly summary of S7 and not the output of the monthly sim (`monthly/`). The monthly sim calculates with the same functions as S3–S6:
-it applies the strategy to the parquet of a month into which S1c baked the features, narrows to every 30 minutes like S3, opens and closes with S5, gets pips with S6, and counts by the day of closing.
-So for the same candidate, day and arguments, the number of entries and the total pips match the results of S3–S6.
+`bt eval` reads S7's monthly summary, not the output of the monthly sim (`monthly/`). The monthly sim uses the same functions as S3–S6:
+it applies the strategy to a month of parquet with S1c's features baked in, thins entries to every 30 minutes like S3, opens and closes with S5, calculates pips with S6, and counts by closing day.
+So for the same candidate, day, and arguments, the number of entries and the total pips match the results of S3–S6.
 
-## Rules common to the whole
+## Common rules
 
 - **No look-ahead**: features are calculated only from data up to time t, and entries are opened on the next bar. The Ban and rankings of the backfill are also made only from the months up to that month end
-- **S3, S5 and S6 recalculate when the arguments change**: the arguments the output was made with are kept in the output parquet and compared with the current values on the next run.
-  What is compared is `--entry-interval` for S3, the trading arguments for S5 (PIP_SIZE, TP, SL, lot, maximum simultaneous positions, width and number of blocked bars for sudden moves, EOD time),
-  and PIP_SIZE and the spread for S6. If the arguments are the same and the output is newer than the input, it is skipped. Output that did not keep its arguments is recalculated
-- **The daily CSVs of the monthly sim and the as-of snapshots of S8 are not rebuilt**: if they already exist they are skipped regardless of the arguments, so after changing arguments delete the months concerned in `monthly/` and
+- **S3, S5 and S6 recalculate when the arguments change**: each output parquet records the arguments it was made with, and the next run compares them with the current values.
+  S3 compares `--entry-interval`; S5, the trading arguments (PIP_SIZE, TP, SL, lot, maximum simultaneous positions, sudden-move width and number of blocked bars, EOD time);
+  and S6, PIP_SIZE and the spread. If the arguments match and the output is newer than the input, the stage skips it. Output with no recorded arguments is recalculated
+- **The daily CSVs of the monthly sim and the as-of snapshots of S8 are not rebuilt**: existing ones are skipped regardless of the arguments, so after changing arguments, delete the affected months in `monthly/` and
   `rank/all/snapshots/` before running
-- **The numbers of the sample change every time**: the synthetic data in `examples/sample/` counts its start date back from the day of the run, so the dates and numbers change each time it is generated
+- **Sample numbers change between runs**: the synthetic data in `examples/sample/` counts its start date back from the day you generate it, so dates and numbers change from day to day

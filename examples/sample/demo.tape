@@ -1,5 +1,5 @@
 # VHS demo: drip-sim
-# Generate: at the repo root, `nix-shell -p vhs "python3.withPackages(ps: with ps; [pandas numpy pyarrow pyyaml])" --run 'vhs examples/sample/demo.tape'`
+# To generate, run at the repo root: `nix-shell -p vhs "python3.withPackages(ps: with ps; [pandas numpy pyarrow pyyaml])" --run 'vhs examples/sample/demo.tape'`
 # What to show: s2 mechanically generates strategy files from PARAMS_GRID (the source of the Cartesian product) in template.py
 # Target length: about 10 seconds
 

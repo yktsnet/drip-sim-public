@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""bt — single entry point of the backtest pipeline.
+"""bt: single entry point of the backtest pipeline.
 
-Each subcommand starts the corresponding script under core/ as a subprocess and
+Each subcommand runs the matching script under core/ as a subprocess and
 passes the remaining arguments through (e.g. `bt s5 --tp-pips 40` is equivalent to
 `core/s5_position_engine.py --tp-pips 40`). The behavior is the same as calling
 the script directly. `bt <stage> --help` shows the arguments of each stage.
@@ -19,11 +19,11 @@ Examples:
   bt monthly --month 2026-06
   bt monthly-backfill --months 6
   bt eval --top 10 --until 2026-06   # summarize next-month results of the selection (outside PIPELINE_ORDER)
-  bt all                    # run S1b–S8 in order (env var settings only, no arguments passed)
+  bt all                    # run S1b–S8 in order (configure with env vars; no arguments are passed on)
   bt flow                   # choose and run phases interactively (English prompts)
 
-The zsh `bt` function turns a call without arguments into `bt flow` (`zsh/bt.sh`).
-Calls with arguments are dispatched directly, so non-interactive runs from AI and
+The zsh `bt` function turns a call with no args into `bt flow` (`zsh/bt.sh`).
+Calls with args are still dispatched directly, so non-interactive runs by AI and
 scripts are not affected.
 """
 from __future__ import annotations
@@ -74,8 +74,8 @@ def _run_stage(name: str, extra_args: list[str]) -> int:
 
 def _archive_rank_output() -> None:
     """Copy rank/all/*.csv to rank/all/history/<timestamp>/ each time s8 succeeds.
-    s8 itself only keeps overwriting the current rank/all/*.csv, so the history is kept here
-    (the calculation and writing logic of core/s8_strategy_rank.py is left alone)."""
+    s8 itself only overwrites the current rank/all/*.csv, so the history is kept here,
+    without touching the calculation or writing logic of core/s8_strategy_rank.py."""
     from lib.env_paths import get_backtest_data_root
 
     rank_all = get_backtest_data_root() / "rank" / "all"
@@ -181,8 +181,8 @@ def _print_csv(path: Path) -> None:
 
 
 def _result_entries() -> list[tuple[str, Path]]:
-    """List of the result directories that View results of `bt flow` can choose from.
-    In the order rank/all (latest) → rank/all/history/<timestamp> (oldest first) → monthly/<YYYY-MM>."""
+    """Result directories selectable in View results of `bt flow`.
+    Order: rank/all (latest) → rank/all/history/<timestamp> (newest first) → monthly/<YYYY-MM>."""
     from lib.env_paths import get_backtest_data_root
 
     root = get_backtest_data_root()
@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if cmd == "all":
         if rest:
-            print("bt: 'all' does not forward extra args (per-stage flags differ) — use env vars, or run stages individually", file=sys.stderr)
+            print("bt: 'all' does not forward extra args (per-stage flags differ). Use env vars, or run stages individually", file=sys.stderr)
             return 2
         for name in PIPELINE_ORDER:
             print(f"\n=== bt {name} ===", flush=True)

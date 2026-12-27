@@ -1,5 +1,5 @@
 """
-s6_position_pips.py — equivalent to K4b: pips calculation
+s6_position_pips.py: pips calculation (K4b equivalent)
 
 Adds a pips_net column to each parquet in pos_events/ and overwrites it.
 
@@ -35,8 +35,8 @@ META_KEY_S6 = META_PREFIX + "s6"
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="S6: add the pips_net column")
     add_trading_args(p, spread=True)
-    # S5 has already reflected TP/SL in close_price, and S6 gets pips from the price difference.
-    # They are only accepted as shared arguments and are not used for the result of S6.
+    # S5 has already applied TP/SL to close_price, and S6 computes pips from the price difference.
+    # They are accepted only as shared arguments and do not affect S6's result.
     for action in p._actions:
         if action.dest in ("tp_pips", "sl_pips"):
             action.help = "not used by S6 (the value passed to S5 is already in close_price)"
@@ -92,7 +92,7 @@ def _process_one(path: Path, env: dict) -> str:
         meta = read_meta(path)
         df = pd.read_parquet(path)
 
-        # Old files that did not keep the arguments have empty meta, so the column is added again
+        # Old files with no recorded arguments have empty meta, so pips_net is added again
         if "pips_net" in df.columns and meta.get(META_KEY_S6) == params:
             return "skipped"
 

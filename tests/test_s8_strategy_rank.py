@@ -255,7 +255,7 @@ def test_pips_tstat_keeps_small_but_nonzero_deviation_and_nans_float_noise():
         pd.Series([100.0**2 + 100.001**2 + 100.002**2]),
     )
     assert t.iloc[0] == pytest.approx(100.001 / (0.001 / 3**0.5), rel=1e-3)
-    # 0.1 three times: the sum of squares and the sum are not exact in floating point, and the variance becomes a positive value of about 1e-18
+    # 0.1 three times: the sum of squares and the sum are not exact in floating point, so the variance comes out positive, around 1e-18
     noise = s8._pips_tstat(
         pd.Series([3.0]), pd.Series([0.1 + 0.1 + 0.1]), pd.Series([0.1**2 * 3])
     )
@@ -389,7 +389,7 @@ def test_run_without_pips_sq_sum_total_skips_tstat_snapshot(monkeypatch, tmp_pat
 def test_run_min_sig_per_hour_applies_to_tstat_rank_too(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
-    # The same sample with only bars differing: often has signals/hour of 0.5 or more, rare is below it
+    # Same samples, only bars differ: often has signals/hour of 0.5 or more, rare is below it
     often = _sq_rows("often", [[1, 2], [3, 4]])
     rare = _sq_rows("rare", [[1, 2], [3, 4]])
     for r in often:

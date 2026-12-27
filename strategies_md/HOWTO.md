@@ -1,12 +1,12 @@
 # strategies_md guide
 
-Management conventions of the strategy catalog. All files under this directory follow this document.
+Conventions for managing the strategy catalog. Every file under this directory follows them.
 
 ---
 
-## 1. Position
+## 1. Role
 
-`strategies_md/` is the **source of truth for the strategy specifications** of the backtest pipeline. For each kind, the "idea (SPEC.md)" and the "implementation (template.py)" are placed side by side. `core/s2_gen_strategies.py` reads `template.py`, expands `PARAMS_GRID` as a Cartesian product, and generates `$DRIP_SIM_DATA/strategies/<kind>/<slug>.py`.
+`strategies_md/` is the **source of truth for the strategy specifications** of the backtest pipeline. Each kind keeps its "idea (SPEC.md)" next to its "implementation (template.py)". `core/s2_gen_strategies.py` reads `template.py`, expands `PARAMS_GRID` as a Cartesian product, and generates `$DRIP_SIM_DATA/strategies/<kind>/<slug>.py`.
 
 ---
 
@@ -23,11 +23,11 @@ strategies_md/
 
 ---
 
-## 3. Responsibility of each file
+## 3. What each file is for
 
 | File | Role | Machine-readable |
 |---|---|---|
-| `HOWTO.md` | Conventions of the whole catalog (this document) | × |
+| `HOWTO.md` | Conventions for the whole catalog (this document) | × |
 | `<kind>/SPEC.md` | Idea, position, rationale and weaknesses of each kind | × |
 | `<kind>/template.py` | Machine-readable implementation (PARAMS_GRID + functions) | ○ |
 
@@ -37,13 +37,13 @@ strategies_md/
 
 ## 4. Naming rules
 
-| Target | Rule | Example |
+| Item | Rule | Example |
 |---|---|---|
 | Category name | snake_case, singular | `oscillator`, `price_action` |
 | kind name | snake_case | `rsi_zone`, `ma_cross` |
 | Directory name | Exactly matches the kind name | `rsi_zone/` |
 | File name | Fixed | `SPEC.md`, `template.py` |
-| strategy.py slug (generated) | `<key1><val1>_<key2><val2>` (ascending order of keys) | `distance_from_mid20_rsi_period14.py` |
+| strategy.py slug (generated) | `<key1><val1>_<key2><val2>` (keys in ascending order) | `distance_from_mid20_rsi_period14.py` |
 | Strategy ID (generated) | `<kind>__<slug>` | `rsi_zone__distance_from_mid20_rsi_period14` |
 
 ---
@@ -71,20 +71,20 @@ To stay compatible with `core/s3_calc_positions.py` onward, write the following 
 
 | Column | Type | Meaning |
 |---|---|---|
-| `entry_flag` | bool | Entry holds |
+| `entry_flag` | bool | Entry condition met |
 | `buy_sell` | `'BUY'` / `'SELL'` / `pd.NA` | Direction |
 | `trend_dir` | `'UP'` / `'DOWN'` / `pd.NA` | Market context |
 
 - Handle both BUY and SELL in one function
-- If the conditions of both directions hold in the same bar, make them mutually exclusive inside `apply_entry_flag`
-- The function writes the columns to df destructively and returns df
+- If the conditions for both directions hold on the same bar, make them mutually exclusive inside `apply_entry_flag`
+- The function writes the columns into df in place and returns df
 
 ### Constraints
 
 - Import only the standard library + `pandas`, `numpy`
-- Referring to external configuration files is prohibited (such as loading yaml)
-- Write `PARAMS_GRID` directly as a dict literal (dynamic generation prohibited)
-- The values of the lists must be literals that can be resolved statically
+- Do not read external configuration files (no loading yaml, for example)
+- Write `PARAMS_GRID` directly as a dict literal (no dynamic generation)
+- The list values must be statically resolvable literals
 
 ### Skeleton
 
@@ -167,29 +167,29 @@ Markets in which this kind makes no profit, false detection patterns, operationa
 
 ---
 
-## 7. Parameter design guideline
+## 7. Parameter design guidelines
 
 - **Number of axes**: at most 3
 - **Number of values per axis**: 2–3
-- **Number of strategies per kind**: 4–6 as a guide, at most 8
-- **How to decide values**: prefer **spread of meaning** (rationale-based, such as standard value, noise-reduced version, strict version) over even spacing (three evenly spaced points such as 8/14/21)
-- Always write the rationale of the values in `## Parameter rationale` of SPEC.md
+- **Number of strategies per kind**: aim for 4–6, at most 8
+- **Choosing values**: prefer **spread of meaning** (rationale-based, such as standard value, noise-reduced version, strict version) over even spacing (three evenly spaced points such as 8/14/21)
+- Always explain the values under `## Parameter rationale` in SPEC.md
 
-Narrowing the values avoids going down together better than adding axes.
+To keep the strategies from all failing together, narrow the values rather than add axes.
 
 ---
 
-## 8. Review points
+## 8. Review checklist
 
 - [ ] `template.py` can be imported as python (no syntax errors)
 - [ ] All required symbols (`KIND, CATEGORY, DESCRIPTION, PARAMS_GRID` + 3 functions) exist
 - [ ] `KIND` matches the directory name
 - [ ] `CATEGORY` matches the parent directory name
 - [ ] `apply_entry_flag` writes the 3 columns (`entry_flag, buy_sell, trend_dir`)
-- [ ] The conditions of both BUY and SELL are written (not fixed to one side)
-- [ ] The return value of `required_features` exists in precompute of `import/feature_registry.yaml`
-- [ ] The rationale of the values of each axis of PARAMS_GRID is written in SPEC.md
-- [ ] SPEC.md has `## Position in the parent category`, and the differentiation from sibling kinds is described
+- [ ] Conditions for both BUY and SELL are written (not fixed to one side)
+- [ ] The return value of `required_features` exists in the precompute list of `import/feature_registry.yaml`
+- [ ] SPEC.md explains the values on each PARAMS_GRID axis
+- [ ] SPEC.md has `## Position in the parent category`, and it describes how the kind differs from its siblings
 
 ---
 
@@ -198,9 +198,9 @@ Narrowing the values avoids going down together better than adding axes.
 | Term | Meaning |
 |---|---|
 | kind | Type of strategy (e.g. rsi_zone) |
-| parameter | A variable moved within one kind (e.g. rsi_period=14) |
+| parameter | A variable varied within one kind (e.g. rsi_period=14) |
 | strategy | kind × one combination of parameters |
-| grid | PARAMS_GRID. The list of values of each axis |
+| grid | PARAMS_GRID. The list of values for each axis |
 | Cartesian product expansion | Enumerating the parameter combinations from the grid |
-| slug | The file name composed of the parameter values |
-| strategy.py | The individual files s2 generates after the Cartesian product expansion |
+| slug | The file name built from the parameter values |
+| strategy.py | The per-strategy files s2 generates from the Cartesian product expansion |

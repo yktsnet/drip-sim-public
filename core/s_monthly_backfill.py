@@ -1,9 +1,9 @@
 """
-s_monthly_backfill.py — Monthly backfill oneshot
+s_monthly_backfill.py: Monthly backfill oneshot
 
-Runs, in order, the Ban judgment (s4 as-of) → S8 snapshot generation → s_monthly_sim for the past 12 months.
-The Ban of each month is made only from data up to the end of that month.
-Idempotent once run (existing snapshots and monthly/ are not overwritten).
+For the past 12 months, runs the Ban judgment (s4 as-of), S8 snapshot generation and s_monthly_sim in order.
+Each month's Ban uses only data up to that month end.
+Safe to rerun: existing snapshots and monthly/ are not overwritten.
 
 Run:
   python3 s_monthly_backfill.py
@@ -24,14 +24,14 @@ SIM = str(Path(__file__).parent / "s_monthly_sim.py")
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="run the Ban judgment (s4) → S8 snapshot generation → s_monthly_sim in order for the past N months")
+    p = argparse.ArgumentParser(description="for the past N months, run the Ban judgment (s4), S8 snapshot generation and s_monthly_sim in order")
     p.add_argument("--months", type=int, default=12, help="number of months to backfill (default: 12)")
     return p.parse_args()
 
 
 def _months_to_backfill(n: int = 12) -> list:
     """
-    Target: the N snapshot months going back from the end of the previous month (oldest first)
+    Returns the N snapshot months up to the previous month (oldest first)
     Example: n=12, run in 2026-04 → ["2025-04", "2025-05", ..., "2026-03"]
     """
     today = datetime.now(timezone.utc).date()
@@ -58,7 +58,7 @@ def run(args: argparse.Namespace | None = None) -> None:
     print(f"backfill: {snapshot_months[0]} → {snapshot_months[-1]}", flush=True)
 
     for snap_month in snapshot_months:
-        # Step1: judge the Ban only from data up to the end of that month (avoids look-ahead)
+        # Step1: build the Ban from data up to that month end only (avoids look-ahead)
         print(f"\n[S4] as-of={snap_month}", flush=True)
         r = subprocess.run([PYTHON, S4, "--as-of", snap_month])
         if r.returncode != 0:
@@ -75,7 +75,7 @@ def run(args: argparse.Namespace | None = None) -> None:
             print(f"S8 failed for {snap_month}, abort", flush=True)
             sys.exit(1)
 
-        # Step3: run the sim of the next month
+        # Step3: run the sim for the following month
         y, mo = int(snap_month[:4]), int(snap_month[5:7])
         mo += 1
         if mo == 13:
