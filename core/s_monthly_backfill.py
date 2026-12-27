@@ -1,11 +1,11 @@
 """
 s_monthly_backfill.py — Monthly backfill oneshot
 
-過去12ヶ月分の Ban 判定（s4 as-of）→ S8 snapshot生成 → s_monthly_sim を順番に実行する。
-各月の Ban はその月末までのデータだけで作る。
-一度実行すれば冪等（既存snapshotとmonthly/は上書きしない）。
+Runs, in order, the Ban judgment (s4 as-of) → S8 snapshot generation → s_monthly_sim for the past 12 months.
+The Ban of each month is made only from data up to the end of that month.
+Idempotent once run (existing snapshots and monthly/ are not overwritten).
 
-実行:
+Run:
   python3 s_monthly_backfill.py
 """
 
@@ -24,15 +24,15 @@ SIM = str(Path(__file__).parent / "s_monthly_sim.py")
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="過去N ヶ月分のBan判定(s4) → S8 snapshot生成 → s_monthly_sim を順番に実行")
-    p.add_argument("--months", type=int, default=12, help="backfillする月数 (default: 12)")
+    p = argparse.ArgumentParser(description="run the Ban judgment (s4) → S8 snapshot generation → s_monthly_sim in order for the past N months")
+    p.add_argument("--months", type=int, default=12, help="number of months to backfill (default: 12)")
     return p.parse_args()
 
 
 def _months_to_backfill(n: int = 12) -> list:
     """
-    対象: 前月末から遡ってNヶ月のsnapshot月（古い順）
-    例: n=12, 2026-04実行時 → ["2025-04", "2025-05", ..., "2026-03"]
+    Target: the N snapshot months going back from the end of the previous month (oldest first)
+    Example: n=12, run in 2026-04 → ["2025-04", "2025-05", ..., "2026-03"]
     """
     today = datetime.now(timezone.utc).date()
     y, m = today.year, today.month - 1
@@ -58,14 +58,14 @@ def run(args: argparse.Namespace | None = None) -> None:
     print(f"backfill: {snapshot_months[0]} → {snapshot_months[-1]}", flush=True)
 
     for snap_month in snapshot_months:
-        # Step1: その月末までのデータだけでBanを判定する（先読みを避ける）
+        # Step1: judge the Ban only from data up to the end of that month (avoids look-ahead)
         print(f"\n[S4] as-of={snap_month}", flush=True)
         r = subprocess.run([PYTHON, S4, "--as-of", snap_month])
         if r.returncode != 0:
             print(f"S4 failed for {snap_month}, abort", flush=True)
             sys.exit(1)
 
-        # Step2: S8 as-of実行（Ban適用 + snapshot生成）
+        # Step2: run S8 as-of (apply the Ban + generate the snapshot)
         print(f"\n[S8] as-of={snap_month}", flush=True)
         r = subprocess.run(
             [PYTHON, S8],
@@ -75,7 +75,7 @@ def run(args: argparse.Namespace | None = None) -> None:
             print(f"S8 failed for {snap_month}, abort", flush=True)
             sys.exit(1)
 
-        # Step3: 翌月のsim実行
+        # Step3: run the sim of the next month
         y, mo = int(snap_month[:4]), int(snap_month[5:7])
         mo += 1
         if mo == 13:

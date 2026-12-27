@@ -105,8 +105,8 @@ def test_run_writes_daily_csv_for_snapshot_strategies(monkeypatch, tmp_path):
 
 # Guarantee: The monthly sim run leaves no corrupted daily CSV even if an exception occurs while writing a daily CSV.
 def test_run_write_failure_does_not_leave_partial_daily_csv(monkeypatch, tmp_path):
-    """run()の日次CSV書き込みは.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）
-    ため、書き込み中に例外が起きても壊れた出力ファイルが残らない。"""
+    """Writing the daily CSV in run() writes to .tmp and then calls os.replace (atomic write contract, CLAUDE.md),
+    so no broken output file is left even if an exception occurs while writing."""
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 
     rank_root = tmp_path / "rank" / "all"
@@ -164,13 +164,13 @@ def test_run_skips_month_without_snapshot(monkeypatch, tmp_path, capsys):
     assert "no snapshot for 2026-01" in capsys.readouterr().out
 
 
-# 月次シムと S3 → S5 → S6 の突き合わせ -------------------------------------------
+# Matching the monthly sim against S3 → S5 → S6 --------------------------------
 
 PARITY_STRATEGY = (
     "import numpy as np\n"
     "def apply_entry_flag(df, params):\n"
     "    df = df.copy()\n"
-    "    # 'feat' は S1c が焼き込んだ列を想定（compute_all では作れない）\n"
+    "    # 'feat' stands for a column baked in by S1c (compute_all cannot make it)\n"
     "    df['entry_flag'] = (df['feat'] > 0).astype(int)\n"
     "    k = np.arange(len(df)) % 7\n"
     "    df['buy_sell'] = np.where(k < 3, 'BUY', np.where(k < 5, 'SELL', ''))\n"
@@ -189,7 +189,7 @@ def _setup_sim_month(tmp_path, strategy_src):
         snap_dir / "rank_by_pips_avg.csv", index=False
     )
 
-    # 平日5日分の M5。17:00 を越えるバーも含め、日をまたぐ状態も通す
+    # M5 for 5 weekdays. Includes bars past 17:00, so state across days is covered too
     times = pd.date_range("2026-02-02", "2026-02-06 23:55", freq="5min", tz="UTC")
     rng = np.random.RandomState(7)
     close = 100 + np.cumsum(rng.randn(len(times)) * 0.04)
@@ -229,7 +229,7 @@ def test_run_matches_s3_s5_s6_entries_and_pips_per_day(monkeypatch, tmp_path):
 
     sim.run(_sim_args(tp_pips="8", sl_pips="5"))
 
-    # 同じ戦略・月・引数を S3（既定の30分間隔）→ S5 → S6 に通す
+    # Pass the same strategy, month and arguments through S3 (default 30-minute interval) → S5 → S6
     pos = tmp_path / "positions" / "rsi_zone" / "a20" / "year=2026" / "02.parquet"
     assert s3._process_strategy_month(strategy_path, pq_path, pos, entry_interval_min=30) is True
     env = {"RR_TP_PIPS": "8", "RR_SL_PIPS": "5"}
@@ -244,8 +244,8 @@ def test_run_matches_s3_s5_s6_entries_and_pips_per_day(monkeypatch, tmp_path):
     closes = ev[ev["type"] == "close"].copy()
     closes["day"] = pd.to_datetime(closes["time_utc"], utc=True).dt.strftime("%Y-%m-%d")
     expected = closes.groupby("day")["pips_net"].agg(["count", "sum"])
-    assert expected["count"].sum() > 5  # 突き合わせる中身がある
-    assert {"TP", "SL"} <= set(closes["abnormal"])  # TP・SL で閉じた行も含めて合わせる
+    assert expected["count"].sum() > 5  # there is something to match
+    assert {"TP", "SL"} <= set(closes["abnormal"])  # rows closed by TP and SL are matched too
 
     out_dir = tmp_path / "monthly" / "2026-02" / "ALL"
     for day, row in expected.iterrows():

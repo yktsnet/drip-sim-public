@@ -34,7 +34,7 @@ def test_available_feature_names_ignores_blank_names(tmp_path):
 
 # Guarantee: available_feature_names(path) also accepts a list whose elements are plain strings.
 def test_available_feature_names_accepts_plain_string_list(tmp_path):
-    """import/feature_registry.yamlの実フォーマット(素の文字列リスト)を受け付けること。"""
+    """Accepts the real format of import/feature_registry.yaml (a plain list of strings)."""
     p = tmp_path / "registry.yaml"
     p.write_text("precompute:\n  - rsi14\n  - ema9\n", encoding="utf-8")
     assert feature_registry.available_feature_names(p) == {"rsi14", "ema9"}

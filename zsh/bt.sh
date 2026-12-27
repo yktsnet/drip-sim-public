@@ -1,10 +1,10 @@
-# 人間の対話利用向け。.zshrc等でこのファイルをsourceすると `bt`/`bt-py` が使える。
-# AI/スクリプトから非対話で叩く場合は `bin/bt <stage> [args]`（シェル非依存の実行可能スクリプト）を使う。
+# For interactive use by people. Source this file in .zshrc etc. to use `bt`/`bt-py`.
+# To call it non-interactively from AI or scripts, use `bin/bt <stage> [args]` (an executable script that does not depend on the shell).
 #
-# 使い方:
+# Usage:
 #   echo 'source /path/to/drip-sim/zsh/bt.sh' >> ~/.zshrc
 
-DRIP_SIM_DIR="${${(%):-%x}:A:h:h}"   # このファイル自身のパスから2階層上(repoルート)を求める
+DRIP_SIM_DIR="${${(%):-%x}:A:h:h}"   # two levels up from the path of this file (the repo root)
 
 bt-py() {
   emulate -L zsh

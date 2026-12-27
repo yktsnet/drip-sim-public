@@ -1,14 +1,14 @@
 """
-S3: エントリー・ポジション計算
+S3: entry and position calculation
 strategies/<tid>/<slug>.py → parquet_data/positions/<tid>/<slug>/<year>/<mm>.parquet
 
-環境変数:
-  S3_MONTHS_LIMIT=N   : 直近N ヶ月のみ処理（未指定=全期間）
-  S3_BAN_FILE=path    : Ban リスト YAML のパス（未指定=Ban なし）
-  ENTRY_JOBS          : 並列度（数値または auto）
-  ENTRY_INTERVAL_MIN  : エントリー間隔(分)。バーの分がこの倍数のときだけentry_flagを残す
-                        （未指定=30、本番相当の判定間隔を想定したデフォルト。
-                        5を指定すると旧来の5分足全バーエントリーに戻る）
+Environment variables:
+  S3_MONTHS_LIMIT=N   : process only the latest N months (not set = whole period)
+  S3_BAN_FILE=path    : path of the Ban list YAML (not set = no Ban)
+  ENTRY_JOBS          : parallelism (a number or auto)
+  ENTRY_INTERVAL_MIN  : entry interval (minutes). Keeps entry_flag only when the minute of the bar is a multiple of it
+                        (not set = 30, a default that assumes a judgment interval close to live operation.
+                        With 5, every 5-minute bar can be an entry)
 """
 
 import argparse
@@ -36,15 +36,15 @@ from lib.session_util import decide_session
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S3: 戦略をparquetに適用してエントリーを計算")
-    p.add_argument("--months-limit", type=int, default=None, help="直近Nヶ月のみ処理 (env: S3_MONTHS_LIMIT, default: 全期間)")
-    p.add_argument("--ban-file", default=None, help="BanリストYAMLのパス (env: S3_BAN_FILE, default: Banなし)")
-    p.add_argument("--jobs", default=None, help="並列度、数値または auto (env: ENTRY_JOBS, default: auto)")
+    p = argparse.ArgumentParser(description="S3: apply strategies to parquet and calculate entries")
+    p.add_argument("--months-limit", type=int, default=None, help="process only the latest N months (env: S3_MONTHS_LIMIT, default: whole period)")
+    p.add_argument("--ban-file", default=None, help="path of the Ban list YAML (env: S3_BAN_FILE, default: no Ban)")
+    p.add_argument("--jobs", default=None, help="parallelism, a number or auto (env: ENTRY_JOBS, default: auto)")
     p.add_argument(
         "--entry-interval",
         type=int,
         default=None,
-        help="エントリー間隔(分)。バーの分がこの倍数のときのみエントリー許可 (env: ENTRY_INTERVAL_MIN, default: 30)",
+        help="entry interval (minutes). Entries are allowed only when the minute of the bar is a multiple of it (env: ENTRY_INTERVAL_MIN, default: 30)",
     )
     return p.parse_args()
 
@@ -57,7 +57,7 @@ _SESSION_PARAMS = {
 
 
 def _load_ban_set(ban_file: Optional[str]) -> set:
-    """Ban リスト YAML を読み込み (tid, slug) のセットを返す。"""
+    """Load the Ban list YAML and return a set of (tid, slug)."""
     if not ban_file:
         return set()
     path = Path(ban_file)
@@ -83,7 +83,7 @@ def _load_ban_set(ban_file: Optional[str]) -> set:
 
 
 def _filter_recent_months(parquet_files: list, n: int) -> list:
-    """直近 N ヶ月分の Parquet ファイルだけを返す。"""
+    """Return only the Parquet files of the latest N months."""
     return parquet_files[-n:] if n < len(parquet_files) else parquet_files
 
 
@@ -121,13 +121,13 @@ def _add_session_column(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# 出力 parquet に「作ったときの引数」を残すキー。S5・S6 も同じ仕組みで自分の引数を残す。
+# Key that keeps "the arguments it was made with" in the output parquet. S5 and S6 keep their own arguments the same way.
 META_PREFIX = "drip_sim."
 META_KEY_S3 = META_PREFIX + "s3"
 
 
 def read_meta(path: Path) -> dict:
-    """parquet のスキーマメタデータから drip_sim.* のキーだけを取り出す。読めなければ空。"""
+    """Take only the drip_sim.* keys out of the parquet schema metadata. Empty if it cannot be read."""
     try:
         md = pq.read_schema(path).metadata or {}
     except Exception:
@@ -144,7 +144,7 @@ def read_meta(path: Path) -> dict:
 
 
 def write_parquet_atomic(df: pd.DataFrame, path: Path, meta: dict) -> None:
-    """`.tmp` に書いてから置換する。meta は {キー: JSON 化できる値} でスキーマに埋め込む。"""
+    """Write to `.tmp`, then replace. meta is {key: JSON-serializable value}, embedded in the schema."""
     table = pa.Table.from_pandas(df, preserve_index=False)
     md = dict(table.schema.metadata or {})
     for k, v in meta.items():
@@ -161,8 +161,8 @@ def _out_path(positions_root: Path, tid: str, slug: str, year: int, month: int) 
 
 
 def compute_entries(mod, df: pd.DataFrame, entry_interval_min: int) -> Optional[pd.DataFrame]:
-    """戦略を月の全バーに当て、エントリーが立ったバーだけを side・session 付きで返す。
-    S3 本体と月次シムが同じ手順を通るよう切り出してある。立たなければ None。"""
+    """Apply the strategy to all bars of the month and return only the bars with an entry, with side and session.
+    Split out so that S3 itself and the monthly sim go through the same steps. None if there is no entry."""
     if df.empty:
         return None
 
@@ -209,7 +209,7 @@ def _process_strategy_month(
     if out_path.exists():
         in_mtime = max(strategy_path.stat().st_mtime, parquet_path.stat().st_mtime)
         fresh = out_path.stat().st_mtime >= in_mtime
-        # 引数を残していない旧い出力は meta が空なので、違う引数として作り直す
+        # Old output that did not keep the arguments has empty meta, so it counts as different arguments and is rebuilt
         if fresh and read_meta(out_path).get(META_KEY_S3) == params:
             return False
 
@@ -217,7 +217,7 @@ def _process_strategy_month(
         mod = _load_strategy(strategy_path)
         result = compute_entries(mod, pd.read_parquet(parquet_path), entry_interval_min)
         if result is None:
-            # 古い引数で作った出力が残ると、後段がそれを今回の結果として読む
+            # If output made with old arguments remained, later stages would read it as the result of this run
             out_path.unlink(missing_ok=True)
             return False
 
@@ -282,7 +282,7 @@ def run(args: argparse.Namespace | None = None) -> None:
         print("s3: no parquet files found", flush=True)
         return
 
-    # 直近N ヶ月制限
+    # Limit to the latest N months
     months_limit = str(args.months_limit) if args.months_limit is not None else os.environ.get("S3_MONTHS_LIMIT", "").strip()
     if months_limit:
         try:
@@ -295,7 +295,7 @@ def run(args: argparse.Namespace | None = None) -> None:
         except ValueError:
             pass
 
-    # Ban リスト
+    # Ban list
     ban_file = args.ban_file or os.environ.get("S3_BAN_FILE", "").strip()
     ban_set = _load_ban_set(ban_file if ban_file else None)
 
@@ -304,7 +304,7 @@ def run(args: argparse.Namespace | None = None) -> None:
         print("s3: no strategy files found", flush=True)
         return
 
-    # Ban 除外
+    # Exclude banned strategies
     if ban_set:
         before = len(strategy_files)
         strategy_files = [

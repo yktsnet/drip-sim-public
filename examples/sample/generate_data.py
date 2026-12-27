@@ -1,13 +1,13 @@
-"""合成M5バーデータの生成スクリプト。
+"""Script that generates synthetic M5 bar data.
 
-シード付き乱数ウォークで生成した架空のOHLCデータ。実市場データではない。
-出力はs1b(core/s1_export_parquet.py)が読む `*_m5_*.jsonl` 命名規則に従う。
+Fictional OHLC data generated with a seeded random walk. It is not real market data.
+The output follows the `*_m5_*.jsonl` naming rule that s1b (core/s1_export_parquet.py) reads.
 
-使い方:
+Usage:
     python3 examples/sample/generate_data.py
 
-価格系列はシード固定で毎回同じになるが、開始日は実行時点から逆算した直近の月曜
-(3週間前)を使う。s8の既定ランキング窓(直近12ヶ月)に収まるようにするため。
+The price series is the same every time because the seed is fixed, but the start date is a recent Monday
+counted back from the time of the run (3 weeks ago), so that it falls within the default ranking window of s8 (latest 12 months).
 """
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ def _last_monday_weeks_ago(weeks: int) -> datetime:
     return monday - timedelta(weeks=weeks)
 
 
-START = _last_monday_weeks_ago(3)  # 直近の月曜から3週間前(bt.py s8の既定rank-months=12に収まるように)
+START = _last_monday_weeks_ago(3)  # 3 weeks before the latest Monday (to fit the default rank-months=12 of bt.py s8)
 OUT_PATH = Path(__file__).resolve().parent / "data" / f"sample_m5_{START.year}.jsonl"
 SESSION_START_MIN = 0     # 00:00 UTC
 SESSION_END_MIN = 17 * 60  # 17:00 UTC
 BAR_MINUTES = 5
 BASE_PRICE = 150.00
 PIP = 0.01
-VOL_PIPS_PER_BAR = 3.0  # 1バーあたりの典型的な値幅(pips)
+VOL_PIPS_PER_BAR = 3.0  # typical range per bar (pips)
 
 
 def generate_day(rng: random.Random, day_start: datetime, open_price: float):
@@ -68,7 +68,7 @@ def main() -> None:
     d = START
     business_days = 0
     while business_days < DAYS:
-        if d.weekday() < 5:  # 月〜金のみ
+        if d.weekday() < 5:  # Monday to Friday only
             rows, price = generate_day(rng, d, price)
             all_rows.extend(rows)
             business_days += 1

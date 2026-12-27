@@ -40,7 +40,7 @@ def data(monkeypatch, tmp_path):
 
 def _basic_monthly(root):
     rows = [_m(2026, 1, s, 1.0) for s in "abcdef"]
-    # e は 2 月に行が無い（0 pips 扱い）。g は 3 月が初出で 1 月末の母集団に入らない
+    # e has no row in February (treated as 0 pips). g first appears in March and is not in the population at the end of January
     rows += [_m(2026, 2, "a", 10.0), _m(2026, 2, "b", -5.0), _m(2026, 2, "c", 0.0),
              _m(2026, 2, "d", 20.0), _m(2026, 2, "f", -15.0), _m(2026, 2, "g", 1000.0)]
     _write_monthly(root, rows)
@@ -78,7 +78,7 @@ def test_hand_calculated_row(data):
 # Guarantee: The selection eval counts candidates without a row in M+1 as 0 pips.
 def test_universe_counts_missing_next_month_as_zero_pips(data):
     _basic_monthly(data)
-    # e は 2 月に行が無い → 0。選ばれても 0 として平均に入る
+    # e has no row in February → 0. Even if selected, it goes into the mean as 0
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["e", "d", "f"])
 
     ev.run(_ns())
@@ -103,7 +103,7 @@ def test_topk_hit_rate_counts_only_strictly_positive(data):
 # Guarantee: rank_corr of the selection eval is the Spearman correlation between the rank of the selected candidates and pips_sum_total in M+1, and is positive if better ranks earned more.
 def test_rank_corr_is_negative_when_ranking_inverted(data):
     _basic_monthly(data)
-    # 順位が低い（悪い）ほど翌月が良い: f(-15), b(-5), a(10), d(20)
+    # The lower (worse) the rank, the better the next month: f(-15), b(-5), a(10), d(20)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["f", "b", "a", "d"])
 
     ev.run(_ns())
@@ -123,7 +123,7 @@ def test_rank_corr_nan_under_three_selected(data):
 
 # Guarantee: _spearman of the selection eval uses average ranks for ties, and returns NaN if one side is constant.
 def test_spearman_handles_ties_and_constants():
-    # 同順位は平均順位。pips が全て同じなら相関は定義できない
+    # Ties get the average rank. If all pips are the same, the correlation is undefined
     assert math.isnan(ev._spearman(pd.Series([1, 2, 3]), pd.Series([5.0, 5.0, 5.0])))
     r = ev._spearman(pd.Series([1, 2, 3, 4]), pd.Series([9.0, 9.0, 3.0, 1.0]))
     # rank(x)=[1,2,3,4], rank(y)=[3.5,3.5,2,1]
@@ -132,7 +132,7 @@ def test_spearman_handles_ties_and_constants():
 
 # Guarantee: The selection eval run does not aggregate snapshots without monthly data for M+1 (monthly_all.csv of S7).
 def test_snapshot_without_next_month_data_is_skipped(data):
-    _basic_monthly(data)  # 3 月のデータは無い
+    _basic_monthly(data)  # there is no data for March
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
     _write_rank(data, "2026-02", "rank_by_pips_avg", ["d", "a", "b"])
 
@@ -161,7 +161,7 @@ def test_summary_printed_per_rank_file(data, capsys):
              _m(2026, 2, "d", 20.0), _m(2026, 2, "f", -15.0), _m(2026, 2, "g", 1000.0)]
     rows += [_m(2026, 3, s, v) for s, v in zip("abcdef", [1, 2, 3, 4, 5, 6])]
     _write_monthly(data, rows)
-    # 1 月: 差 +40/6、相関 +1。2 月: 母集団 a..g の平均 3、選抜 2 → 差 -1、相関 -1
+    # January: difference +40/6, correlation +1. February: mean of the population a..g is 3, the selection 2 → difference -1, correlation -1
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
     _write_rank(data, "2026-02", "rank_by_pips_avg", ["a", "b", "c"])
 
@@ -181,8 +181,8 @@ def test_from_until_limit_snapshot_range_and_do_not_read_outside(data):
     rows += [_m(2026, 2, "a", 10.0), _m(2026, 2, "b", -5.0), _m(2026, 3, "a", 1.0)]
     _write_monthly(data, rows)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["a", "b", "c"])
-    # 範囲外のスナップショットにも翌月のデータがある。範囲で絞らなければ読まれて
-    # EmptyDataError で落ちる（from 側は 2025-12、until 側は 2026-02）
+    # Snapshots outside the range also have next-month data. If they were not narrowed by the range, they would be read
+    # and fail with EmptyDataError (2025-12 on the from side, 2026-02 on the until side)
     for snap in ("2025-12", "2026-02"):
         d = data / "rank" / "all" / "snapshots" / snap
         d.mkdir(parents=True)

@@ -77,8 +77,8 @@ def test_main_deletes_stray_files_not_in_desired_set(monkeypatch, tmp_path, caps
 
 # Guarantee: S2 main does not corrupt an existing strategy file even if an exception occurs during writing.
 def test_main_write_failure_leaves_existing_strategy_file_untouched(monkeypatch, tmp_path):
-    """main()は.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）ため、
-    書き込み中に例外が起きても既存の戦略ファイルは壊れた状態で残らない。"""
+    """main() writes to .tmp and then calls os.replace (atomic write contract, CLAUDE.md),
+    so existing strategy files are not left broken even if an exception occurs while writing."""
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     s2.main()
 

@@ -1,10 +1,10 @@
 """
-core/s2_gen_strategies.py — S2: 戦略ファイル生成
+core/s2_gen_strategies.py — S2: generate strategy files
 
-- strategies_md/*/*/template.py を glob で全列挙
-- PARAMS_GRID を直積展開して strategies/<kind>/<slug>.py を生成
-- 冪等動作: 同一内容なら kept、差分あれば updated、新規なら created、不要なら deleted
-- 実行サマリを1行で stdout に出力
+- Lists all strategies_md/*/*/template.py with glob
+- Expands PARAMS_GRID as a Cartesian product and generates strategies/<kind>/<slug>.py
+- Idempotent: kept if the content is the same, updated if it differs, created if new, deleted if no longer needed
+- Prints a one-line run summary to stdout
 """
 import importlib.util
 import itertools

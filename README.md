@@ -20,7 +20,7 @@ python3 examples/sample/generate_data.py
 DRIP_SIM_DATA=/tmp/drip-sim-demo python3 bt.py all
 ```
 
-標準の使い方は実データを自分で用意して回すこと（リポにデータは同梱しない。取得手順は[docs/fetch-data.md](docs/fetch-data.md)）。M5足のOHLC JSONL（`time_utc`/`open`/`high`/`low`/`close`）を`$DRIP_SIM_DATA/bt_data/*_m5_*.jsonl`に置けば`bt.py s1b`から通る。
+標準の使い方は実データを自分で用意して回すこと（リポにデータは同梱しない。取得手順は[docs/fetch-data.md](docs/fetch-data.md)（英語））。M5足のOHLC JSONL（`time_utc`/`open`/`high`/`low`/`close`）を`$DRIP_SIM_DATA/bt_data/*_m5_*.jsonl`に置けば`bt.py s1b`から通る。
 
 ```bash
 export DRIP_SIM_DATA=~/drip_sim_data # 既定値。未設定でもこのパス
@@ -57,7 +57,7 @@ AI/スクリプトからの非対話実行には`bin/bt <stage> [args]`（シェ
 
 パイプラインの外に、s8の選抜が翌月の成績を当てているかを測る`bt.py eval`（`core/s_selection_eval.py`）がある。`monthly-backfill`が残した月末スナップショットごとに、選ばれた候補の翌月の`pips_sum_total`を全候補と比べ、`rank/all/eval/selection_eval.csv`に書く。
 
-各段が何を判断し、戦略候補がどの基準で残るかを通しで追うには [docs/overview.md](docs/overview.md) を読む。
+各段が何を判断し、戦略候補がどの基準で残るかを通しで追うには [docs/overview.md](docs/overview.md)（英語）を読む。
 
 ## Tech Stack
 
@@ -85,11 +85,11 @@ strategies_md/
 python3 bt.py s2   # strategies_md/ 配下の全kindを走査し、strategies/<kind>/<slug>.py を生成
 ```
 
-命名規則・`template.py`の必須シンボル・`apply_entry_flag`の出力規約（`entry_flag`/`buy_sell`/`trend_dir`の3カラム）・パラメータ設計指針（軸数上限3、値数2〜3）は[strategies_md/HOWTO.md](strategies_md/HOWTO.md)に従う。パイプライン本体(`core/`, `lib/`)は個々のkindの中身を一切知らない設計で、戦略を増やしてもエンジンには手を入れない。
+命名規則・`template.py`の必須シンボル・`apply_entry_flag`の出力規約（`entry_flag`/`buy_sell`/`trend_dir`の3カラム）・パラメータ設計指針（軸数上限3、値数2〜3）は[strategies_md/HOWTO.md](strategies_md/HOWTO.md)（英語）に従う。パイプライン本体(`core/`, `lib/`)は個々のkindの中身を一切知らない設計で、戦略を増やしてもエンジンには手を入れない。
 
 ## Design Decisions
 
-判断の全文は [docs/design-decisions.md](docs/design-decisions.md) を参照。
+判断の全文は [docs/design-decisions.md](docs/design-decisions.md)（英語）を参照。
 
 - **単一戦略の最適化でなく複数候補の継続的選抜** — 1戦略をチューニングし続けると、その戦略で利益が出なくなった局面に気づけない。候補を増やし、生き残ったものだけをランキング上位に残す運用にすることで、劣化の検知自体をパイプラインの仕事にする
 - **カタログはSPEC.md(思想)とtemplate.py(実装)を併置する** — 機械可読な実装だけでは「なぜその条件か」が失われ、人間可読な思想だけでは再現できない。両方を1kindに併置し、`strategies_md/`自体が唯一の正しいソースになる

@@ -1,11 +1,11 @@
 """
-s5_position_engine.py — K4相当: ポジション計算
+s5_position_engine.py — equivalent to K4: position calculation
 
-設計（セッション廃止版）:
-- エントリー可能時間: 00:00-17:00 全バー（is_own_session=1）
-- EOD: 17:00 固定
-- session列: エントリーバーのセッション情報を引き継ぐ（s7集計用）
-- TP/SL判定: 全バーで実施
+Design (version without sessions):
+- Entry hours: all bars in 00:00-17:00 (is_own_session=1)
+- EOD: fixed at 17:00
+- session column: carries over the session information of the entry bar (for the s7 summary)
+- TP/SL judgment: done on all bars
 """
 
 import argparse
@@ -28,9 +28,9 @@ META_KEY_S5 = META_PREFIX + "s5"
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S5: ポジション計算（TP/SL/EOD/SPARK判定）")
+    p = argparse.ArgumentParser(description="S5: position calculation (TP/SL/EOD/SPARK judgment)")
     add_trading_args(p, lot=True, eod=True)
-    p.add_argument("--jobs", type=int, default=None, help="並列プロセス数 (env: S5_JOBS, default: cpu_count)")
+    p.add_argument("--jobs", type=int, default=None, help="number of parallel processes (env: S5_JOBS, default: cpu_count)")
     return p.parse_args()
 
 
@@ -70,7 +70,7 @@ def _parse_year_month(path: Path) -> tuple[int, int]:
 
 
 def _trade_params(env: dict) -> dict:
-    """出力の中身を決める売買の引数。出力に残して、次の実行で今回の値と比べる。"""
+    """The trading arguments that determine the output. Kept in the output and compared with the current values on the next run."""
     return {
         "pip_size": _fv(env, "PIP_SIZE", 0.01),
         "tp_pips": _fv(env, "RR_TP_PIPS", 30.0),
@@ -108,7 +108,7 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
         c = float(r["close"])
         idx = _hm(str(t))
 
-        # TP/SL 判定
+        # TP/SL judgment
         toc = []
         for j, p in enumerate(opens):
             if p.get("born", -1) >= i:
@@ -180,7 +180,7 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
         if blk > 0:
             blk -= 1
 
-        # pend キュー処理
+        # Process the pend queue
         keep = []
         for q in pend:
             if q["at"] != i:
@@ -245,7 +245,7 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
                 )
         pend = keep
 
-        # 次バー執行キューに積む（00:00-17:00 全バー対象）
+        # Add to the queue executed on the next bar (all bars in 00:00-17:00)
         fl = int(r.get("entry_flag", 0)) == 1
         own = int(r.get("is_own_session", 0)) == 1
         sd_now = str(r.get("side", "")).strip().upper()
@@ -265,8 +265,8 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
 def build_events(
     bars: pd.DataFrame, sig: pd.DataFrame, ident: str, env: dict
 ) -> list[dict]:
-    """月の価格 bars とエントリー sig（S3 の出力）から、建てた・閉じたイベントを作る。
-    月次シムが S5 と同じ手順を通るよう切り出してある。"""
+    """Build the open and close events from the price bars of a month and the entries sig (output of S3).
+    Split out so that the monthly sim goes through the same steps as S5."""
     bars = bars[["time_utc", "open", "high", "low", "close"]].copy()
     bars["time_utc"] = pd.to_datetime(bars["time_utc"], utc=True)
     bars = bars.sort_values("time_utc").reset_index(drop=True)
@@ -279,7 +279,7 @@ def build_events(
     df["side"] = df["side"].fillna("").astype(str)
     df["session"] = df["session"].fillna("").astype(str)
 
-    # セッション廃止: 00:00-17:00 全バーをエントリー可能に
+    # No sessions: all bars in 00:00-17:00 can take an entry
     df["is_own_session"] = (
         (df["time_utc"].dt.hour >= 0) & (df["time_utc"].dt.hour < 17)
     ).astype(int)
@@ -308,7 +308,7 @@ def _process_one(
     if out_path.exists():
         in_mtime = max(pq_path.stat().st_mtime, sig_path.stat().st_mtime)
         fresh = out_path.stat().st_mtime >= in_mtime
-        # 引数を残していない旧い出力は meta が空なので、違う引数として作り直す
+        # Old output that did not keep the arguments has empty meta, so it counts as different arguments and is rebuilt
         if fresh and read_meta(out_path).get(META_KEY_S5) == params:
             return "skipped"
 
@@ -322,7 +322,7 @@ def _process_one(
         result = build_events(bars, sig, tid, env)
 
         if not result:
-            # 古い引数で作ったイベントが残ると、後段がそれを今回の結果として読む
+            # If events made with old arguments remained, later stages would read them as the result of this run
             out_path.unlink(missing_ok=True)
             return "skipped"
 

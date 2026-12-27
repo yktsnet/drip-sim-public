@@ -1,26 +1,26 @@
-"""共有CLI引数: TP/SL・ロット・EODなど売買パラメータの上書き用。
+"""Shared CLI arguments: overrides for trading parameters such as TP/SL, lot and EOD.
 
-各ステージのrun()/main()はenv:dict（既存の_fv/_iv経由での読み出し）をそのまま使う。
-このヘルパーはCLI引数をenv dictへの上書きに変換するだけで、計算ロジック側には
-一切手を入れない。env var単体でもこれまで通り動く（CLI引数が最優先）。
+run()/main() of each stage use env:dict (read through the existing _fv/_iv) as is.
+This helper only turns CLI arguments into overrides of the env dict and does not touch
+the calculation logic at all. Env vars alone also work (CLI arguments take precedence).
 """
 from __future__ import annotations
 
 import argparse
 
 _TRADING_ARGS = [
-    ("--pip-size", "PIP_SIZE", float, "1pipsの価格幅"),
-    ("--tp-pips", "RR_TP_PIPS", float, "利確pips"),
-    ("--sl-pips", "RR_SL_PIPS", float, "損切pips"),
-    ("--max-entries", "MAX_ENTRIES_PER_STRAT", int, "戦略あたり同時保有上限"),
-    ("--abn-burst-pips", "ABN_BURST_HL_PIPS", float, "急変動とみなすhigh-low幅"),
-    ("--abn-forward-block-bars", "ABN_FORWARD_BLOCK_BARS", int, "急変動後にエントリーを止めるバー数"),
+    ("--pip-size", "PIP_SIZE", float, "price width of 1 pip"),
+    ("--tp-pips", "RR_TP_PIPS", float, "take-profit pips"),
+    ("--sl-pips", "RR_SL_PIPS", float, "stop-loss pips"),
+    ("--max-entries", "MAX_ENTRIES_PER_STRAT", int, "maximum simultaneous positions per strategy"),
+    ("--abn-burst-pips", "ABN_BURST_HL_PIPS", float, "high-low width regarded as a sudden move"),
+    ("--abn-forward-block-bars", "ABN_FORWARD_BLOCK_BARS", int, "number of bars to stop entries after a sudden move"),
 ]
 
 _OPTIONAL_ARGS = {
-    "spread": ("--spread-pips", "SPREAD_PIPS", float, "スプレッドpips"),
-    "lot": ("--lot", "LOT_PER_ENTRY", float, "1エントリーのロット"),
-    "eod": ("--eod-utc", "EOD_UTC", str, "強制決済時刻 UTC HH:MM"),
+    "spread": ("--spread-pips", "SPREAD_PIPS", float, "spread pips"),
+    "lot": ("--lot", "LOT_PER_ENTRY", float, "lot per entry"),
+    "eod": ("--eod-utc", "EOD_UTC", str, "forced closing time UTC HH:MM"),
 }
 
 
@@ -31,8 +31,8 @@ def _dest(flag: str) -> str:
 def add_trading_args(
     parser: argparse.ArgumentParser, *, spread: bool = False, lot: bool = False, eod: bool = False
 ) -> None:
-    """TP/SL等の共通売買パラメータをCLI引数として追加する。未指定時はNoneのまま
-    残り、env var（またはビルトインdefault）が使われる。"""
+    """Add the shared trading parameters such as TP/SL as CLI arguments. Those not given stay None,
+    and the env var (or built-in default) is used."""
     for flag, env_key, typ, help_ in _TRADING_ARGS:
         parser.add_argument(flag, type=typ, default=None, help=f"{help_} (env: {env_key})")
     for name, enabled in (("spread", spread), ("lot", lot), ("eod", eod)):
@@ -42,7 +42,7 @@ def add_trading_args(
 
 
 def apply_env_overrides(env: dict, args: argparse.Namespace) -> dict:
-    """argparseで指定されたフラグだけをenv dictに上書きした新しいdictを返す。"""
+    """Return a new env dict overridden only with the flags given in argparse."""
     env = dict(env)
     all_args = _TRADING_ARGS + list(_OPTIONAL_ARGS.values())
     for flag, env_key, _typ, _help in all_args:

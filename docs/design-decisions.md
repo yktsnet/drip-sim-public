@@ -1,47 +1,47 @@
 # Design Decisions
 
-[README](../README.md) の Design Decisions を圧縮せず、判断の全文をここに置く。「なぜそうしたか」だけでなく「なぜ別案にしなかったか」を辿れるようにする。
+The full text of the decisions, without compressing Design Decisions of the [README](../README.md). It lets you follow not only "why it was done this way" but also "why the alternative was not chosen".
 
-## 単一戦略の最適化でなく複数候補の継続的選抜を採る
+## Continuous selection from many candidates, not optimization of a single strategy
 
-1つの戦略をひたすらチューニングすると、その戦略で利益が出なくなった局面に気づく手段がない。パラメータを変えるたびに「良くなった」ように見えても、それが本当の改善か、たまたまその期間に噛み合っただけかを見分けられないからだ。
+If you keep tuning one strategy, you have no way to notice when it stops making a profit. Even if it looks "better" every time you change a parameter, you cannot tell whether that is a real improvement or it merely happened to fit that period.
 
-本リポは逆に、戦略候補を増やすことを前提に置いた。`strategies_md/`にkindを追加するたびにS2〜S8が全候補を再計算・再ランキングし、順位表の中で候補同士を相対評価する。1候補の絶対的な良し悪しではなく、他の候補と比べて生き残っているかどうかで判断できるようにするのが狙いで、これは「良い戦略を探す」のではなく「劣化を検知できる状態を維持する」ためのパイプラインである。
+This repo does the opposite and assumes that strategy candidates increase. Every time a kind is added to `strategies_md/`, S2–S8 recalculate and rerank all candidates, and the candidates are evaluated relative to each other in the ranking. The aim is to judge not by whether one candidate is good or bad in absolute terms but by whether it survives in comparison with the others. This is a pipeline not for "finding a good strategy" but for "keeping a state in which deterioration can be detected".
 
-## カタログをSPEC.md(思想)とtemplate.py(実装)に分離する
+## Splitting the catalog into SPEC.md (idea) and template.py (implementation)
 
-機械可読な実装(`template.py`)だけをカタログにすると、パラメータの根拠や「このkindで利益が出ない相場」が失われ、半年後に見返しても再現できない。逆に思想(`SPEC.md`)だけでは自動生成の入力にならない。
+If only the machine-readable implementation (`template.py`) were the catalog, the rationale of the parameters and "the markets in which this kind makes no profit" would be lost, and it could not be reproduced when looked at half a year later. Conversely, the idea (`SPEC.md`) alone cannot be the input of automatic generation.
 
-`strategies_md/HOWTO.md`はkindごとにこの2つを併置する規約を定め、`SPEC.md`には「思想」「親カテゴリでの位置」「パラメータ根拠」「弱点・留意点」の4セクションを必須にした。特に「親カテゴリでの位置」はカテゴリ内での重複を防ぐための項目で、これが無いと同じような仮説のkindが増殖し、Ban段で結局間引かれるだけの候補が積み上がる。
+`strategies_md/HOWTO.md` sets the convention of placing these two side by side for each kind, and makes 4 sections mandatory in `SPEC.md`: "Idea", "Position in the parent category", "Parameter rationale" and "Weaknesses and caveats". "Position in the parent category" in particular is there to prevent overlap within a category; without it, kinds with similar hypotheses multiply, and candidates that only get thinned out at the Ban stage pile up.
 
-## エントリー率フィルタ + Jaccard重複排除でBanする(S4)
+## Banning with an entry rate filter + Jaccard deduplication (S4)
 
-`PARAMS_GRID`の直積展開は、同じ思想に近いパラメータの組み合わせを大量に生む。素朴に全部を同じ土俵でランキングすると、相関の高い候補群が上位を占有し、ランキングの実質的な多様性が失われる。
+The Cartesian product expansion of `PARAMS_GRID` produces many combinations with the same idea and close parameters. If all of them are naively ranked together, a group of highly correlated candidates occupies the top, and the ranking loses its real diversity.
 
-S4はエントリー頻度が極端な候補(多すぎる/少なすぎる)を先に弾き、残った候補同士のエントリータイミングの重なり(Jaccard類似度)を見て、重複度が高い組を間引く。これによりS8のランキングに残る候補は「似ていない候補の中での勝ち残り」になり、単なるパラメータの偶然の一致が上位を占めることを防ぐ。
+S4 first rejects candidates with an extreme entry frequency (too many / too few), then looks at the overlap of entry timing between the remaining candidates (Jaccard similarity) and thins out the pairs with a high overlap. As a result, the candidates that remain in the S8 ranking are "winners among candidates that are not alike", which prevents mere coincidences of parameters from occupying the top.
 
-## ランキングはRecovery Factorと回復月数で足切りしてから、平均pipsとt値で並べる(S8)
+## Ranking cuts off by Recovery Factor and recovery months, then sorts by average pips and t-value (S8)
 
-総pipsだけで順位をつけると、含み損の耐えられない候補(最大ドローダウンが大きい候補)が紛れ込む。総収益は高くても、運用に耐えられない候補を上位に出す意味は薄い。
+Ranking by total pips alone lets in candidates whose unrealized losses are unbearable (candidates with a large maximum drawdown). Even if the total profit is high, there is little point in placing at the top a candidate that cannot be endured in operation.
 
-S8は先にRecovery Factor(総収益 ÷ 最大ドローダウン)と回復月数(最大ドローダウン ÷ 利益月の平均利益)で足切りし、残った候補を直近N月の1エントリーあたりの平均pipsと、そのt値(平均 ÷ 標準誤差)で並べる。これは「儲かるか」より先に「運用に耐えて続けられるか」を選抜条件にする考え方である。
+S8 first cuts off by Recovery Factor (total profit ÷ maximum drawdown) and recovery months (maximum drawdown ÷ average profit of profitable months), then sorts the remaining candidates by the average pips per entry over the latest N months and by its t-value (mean ÷ standard error). The idea is to make "can it be endured and continued in operation" a selection condition before "does it make money".
 
-平均pipsだけで並べると、エントリーが少なく偶然当たった候補が上位に出やすい。t値は同じ平均でもエントリーが多いほど大きくなるので、平均pipsの順位と併せて、エントリー数を織り込んだt値の順位を出す。
+Sorting by average pips alone tends to put candidates with few entries that hit by chance at the top. For the same average, the t-value grows as entries increase, so alongside the ranking by average pips, a ranking by t-value, which takes the number of entries into account, is also produced.
 
-## 各段(S1b〜S8)を独立したCLIに分割する
+## Splitting each stage (S1b–S8) into an independent CLI
 
-パイプラインを1本のスクリプトにまとめると、パラメータを1つ変えるだけでも全段を再実行する必要があり、検証のたびに待ち時間が積み上がる。特にS1b/S1c(データ変換・特徴量計算)はパラメータに依存せず、S5(TP/SL判定)だけを変えて回したい場面が大半を占める。
+If the pipeline were one script, changing a single parameter would require rerunning every stage, and the waiting time would pile up with each verification. S1b/S1c (data conversion and feature calculation) in particular do not depend on the parameters, and in most cases you want to run with only S5 (TP/SL judgment) changed.
 
-`core/`配下は各段を独立したCLIとして実装し、`bt.py`はそれらをサブプロセスとして束ねる薄い配線層に徹する。副作用として各段の出力(`parquet_data/`, `positions/`, `pos_events/`, `rank/`等)がファイルとして残り、途中結果の検査やデバッグにも使える。
+`core/` implements each stage as an independent CLI, and `bt.py` stays a thin wiring layer that bundles them as subprocesses. As a side effect, the output of each stage (`parquet_data/`, `positions/`, `pos_events/`, `rank/`, etc.) remains as files, which can also be used to inspect intermediate results and debug.
 
-## パイプライン本体は戦略の中身をimportしない
+## The pipeline itself does not import the content of strategies
 
-`core/`・`lib/`が個々の戦略kindのロジックを直接importする設計にすると、戦略を1つ追加するたびにエンジン側のコードにも変更が要る。これでは戦略とエンジンが密結合し、カタログを増やすリスクがエンジンの安定性に波及する。
+If `core/` and `lib/` were designed to import the logic of individual strategy kinds directly, every added strategy would require a change to the engine code. Strategies and engine would then be tightly coupled, and the risk of growing the catalog would spread to the stability of the engine.
 
-`s2_gen_strategies`は`strategies_md/<kind>/template.py`を動的に読み込んで`strategies/<kind>/<slug>.py`を生成するだけで、`core/`・`lib/`側は生成されたファイルの出力規約(`entry_flag`/`buy_sell`/`trend_dir`の3カラム)だけを知っていればよい。この一方向依存により、戦略を何個追加してもエンジン側の変更は不要になる。
+`s2_gen_strategies` only loads `strategies_md/<kind>/template.py` dynamically and generates `strategies/<kind>/<slug>.py`, and the `core/` and `lib/` side needs to know only the output convention of the generated files (the 3 columns `entry_flag`/`buy_sell`/`trend_dir`). Thanks to this one-way dependency, no change to the engine is needed however many strategies are added.
 
-## 実データ・実カタログは同梱しない
+## Real data and the real catalog are not bundled
 
-`examples/sample/`は乱数ウォークで生成した合成OHLCデータのみを持ち、`strategies_md/`には教科書的なダミーkind(`oscillator/rsi_zone`)を1つだけ置く。実運用のカタログ・実データ・成績は非公開の研究環境側にのみ存在し、このリポには構造的に存在しない。
+`examples/sample/` has only synthetic OHLC data generated with a random walk, and `strategies_md/` has just one textbook dummy kind (`oscillator/rsi_zone`). The live catalog, real data and results exist only in the private research environment and structurally do not exist in this repo.
 
-パイプラインの仕組みを検証するのに実データは要らないため、公開/非公開の線引きと技術的な必要性が一致している。
+Real data is not needed to verify the mechanism of the pipeline, so the line between public and private matches what is technically necessary.

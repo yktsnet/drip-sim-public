@@ -57,8 +57,8 @@ def test_enrich_file_is_idempotent(tmp_path):
 
 # Guarantee: S1c _enrich_file does not corrupt the original file even if an exception occurs during writing.
 def test_enrich_file_write_failure_leaves_original_file_untouched(monkeypatch, tmp_path):
-    """_enrich_fileは.tmpへ書いてからos.replaceする（atomic write契約, conventions.md）ため、
-    書き込み中に例外が起きても元のファイルは壊れた状態で残らない。"""
+    """_enrich_file writes to .tmp and then calls os.replace (atomic write contract, CLAUDE.md),
+    so the original file is not left broken even if an exception occurs while writing."""
     path = tmp_path / "01.parquet"
     _write(path, _bars())
     original_bytes = path.read_bytes()

@@ -1,18 +1,18 @@
 """
-s4_ban_build.py — ALL Banリスト生成 + Jaccard重複排除
+s4_ban_build.py — generate the ALL Ban list + Jaccard deduplication
 
-処理フロー:
-  1. 直近N ヶ月の positions/ を読み、ALLでエントリー率を計算
-  2. rate < min_rate または rate > max_rate の戦略をBan（rate_ban）
-  3. 残った戦略（rate_ok）同士でJaccard類似度を計算し、閾値以上なら除外（jaccard_ban）
-  4. Ban YAML を出力（ALL）
+Processing flow:
+  1. Read positions/ of the latest N months and calculate the entry rate over ALL
+  2. Ban strategies with rate < min_rate or rate > max_rate (rate_ban)
+  3. Calculate the Jaccard similarity between the remaining strategies (rate_ok) and exclude those at or above the threshold (jaccard_ban)
+  4. Write the Ban YAML (ALL)
 
---as-of YYYY-MM を指定すると、その月以前の月だけを判定に使い、
-ban/asof/<YYYY-MM>/entry_ban_all.yaml に（上書きで）書く。
-指定が無ければ ban/entry_ban_all_<timestamp>.yaml を書く。
-Ban の適用は s8 が行う（s3 は明示指定が無い限り Ban を適用しない）。
+With --as-of YYYY-MM, only the months up to that month are used for the judgment,
+and the result is written (overwriting) to ban/asof/<YYYY-MM>/entry_ban_all.yaml.
+Without it, ban/entry_ban_all_<timestamp>.yaml is written.
+The Ban is applied by s8 (s3 does not apply a Ban unless one is given explicitly).
 
-使い方:
+Usage:
   python3 s4_ban_build.py [--months 3] [--min-rate 0.01] [--max-rate 0.5]
                           [--jaccard 0.3] [--as-of YYYY-MM] [--dry-run]
 """
@@ -44,7 +44,7 @@ def _parse_year_month(path: Path) -> tuple[int, int]:
 def _list_recent_parquet(
     parquet_root: Path, n: int, as_of: Optional[str] = None
 ) -> list[Path]:
-    """直近 n 件の月次 parquet を返す。as_of (YYYY-MM) があればその月以前に絞ってから数える。"""
+    """Return the latest n monthly parquet files. With as_of (YYYY-MM), narrow to that month and earlier before counting."""
     files = sorted(parquet_root.glob("year=*/*.parquet"))
     if as_of:
         as_of_ym = (int(as_of[:4]), int(as_of[5:7]))
@@ -76,8 +76,8 @@ def _jaccard_dedup(
     thr: float,
 ) -> tuple[list[str], list[str]]:
     """
-    Jaccard >= thr のペアを重複とみなし、後者を除外する。
-    戻り値: (残すキーリスト, 除外されたキーリスト)
+    Treats a pair with Jaccard >= thr as duplicates and excludes the latter.
+    Returns: (list of keys to keep, list of excluded keys)
     """
     keys = list(strategy_timestamps.keys())
     removed = set()
@@ -129,7 +129,7 @@ def run(
         flush=True,
     )
 
-    # 月ごとの00:00-17:00全バー数
+    # Number of all bars in 00:00-17:00 for each month
     bars_by_m: dict[tuple, int] = {}
     for pf in parquet_files:
         ym = _parse_year_month(pf)
@@ -139,7 +139,7 @@ def run(
         print("s4: positions/ not found. Run S3 first.", flush=True)
         return
 
-    # (tid, slug) ごとにエントリー数とタイムスタンプを集計
+    # Collect the entry count and timestamps for each (tid, slug)
     stats: dict[tuple, dict] = {}
     timestamps: dict[tuple, set] = {}
 
@@ -184,7 +184,7 @@ def run(
 
     # Step1: rate Ban
     rate_ban = []
-    rate_ok = []  # (tid, slug) のリスト
+    rate_ok = []  # list of (tid, slug)
     for tid, slug in pairs:
         s = stats.get((tid, slug), {"entries": 0, "bars": 0})
         bars = s["bars"]
@@ -227,7 +227,7 @@ def run(
         else:
             rate_ok.append((tid, slug))
 
-    # Step2: Jaccard重複排除（rate_okのみ対象）
+    # Step2: Jaccard deduplication (rate_ok only)
     ts_map = {
         f"{tid}/{slug}": timestamps.get((tid, slug), set()) for (tid, slug) in rate_ok
     }

@@ -151,9 +151,9 @@ def test_run_without_as_of_excludes_latest_ban_file(monkeypatch, tmp_path, capsy
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
     _write_monthly_csv(tmp_path / "summary", 2025, _good_rows("keep") + _good_rows("drop"))
-    _write_ban(tmp_path / "ban" / "entry_ban_all_20250101_0000.yaml", ["keep"])  # 古い方は無視される
+    _write_ban(tmp_path / "ban" / "entry_ban_all_20250101_0000.yaml", ["keep"])  # the older one is ignored
     _write_ban(tmp_path / "ban" / "entry_ban_all_20260101_0000.yaml", ["drop"])
-    _write_ban(tmp_path / "ban" / "asof" / "2025-12" / "entry_ban_all.yaml", ["keep"])  # asof/ は拾わない
+    _write_ban(tmp_path / "ban" / "asof" / "2025-12" / "entry_ban_all.yaml", ["keep"])  # asof/ is not picked up
 
     s8.run(_s8_args())
 
@@ -182,7 +182,7 @@ def test_run_as_of_reads_only_that_months_ban_file(monkeypatch, tmp_path, capsys
 def test_run_without_ban_file_excludes_nobody_and_says_so(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     _write_monthly_csv(tmp_path / "summary", 2025, _good_rows("a") + _good_rows("b"))
-    # as-of 月の Ban ファイルが無ければ、最新の Ban があっても使わない
+    # If there is no Ban file for the as-of month, the latest Ban is not used even if it exists
     _write_ban(tmp_path / "ban" / "entry_ban_all_20260101_0000.yaml", ["a"])
 
     s8.run(_s8_args(as_of="2025-12"))
@@ -205,7 +205,7 @@ def test_run_all_candidates_banned_yields_empty_rank(monkeypatch, tmp_path):
 
 
 def _sq_rows(slug, monthly_samples, year=2025):
-    """月ごとの pips_net 標本から、s7 が書く月次行を作る。"""
+    """Make the monthly rows that s7 writes from the pips_net samples of each month."""
     rows = []
     for m, samples in enumerate(monthly_samples, start=1):
         rows.append({
@@ -222,7 +222,7 @@ def _sq_rows(slug, monthly_samples, year=2025):
 def _tstat_summary_rows():
     return (
         _sq_rows("many", [[1, 2], [3, 4]])  # n=4 mean=2.5 sd=sqrt(5/3)
-        + _sq_rows("lucky", [[9], [0]])  # n=2 mean=4.5 sd=sqrt(40.5) 偶然の1発
+        + _sq_rows("lucky", [[9], [0]])  # n=2 mean=4.5 sd=sqrt(40.5), one lucky hit
         + _sq_rows("single", [[5]])  # n=1 → NaN
         + _sq_rows("flat", [[2, 2], [2]])  # sd=0 → NaN
     )
@@ -248,14 +248,14 @@ def test_pips_tstat_is_nan_for_single_entry_or_zero_deviation():
 
 # Guarantee: S8 _pips_tstat returns NaN if the variance is 1e-12 times "the larger of the mean of squares and 1" or less, and returns the t value if it is larger than that.
 def test_pips_tstat_keeps_small_but_nonzero_deviation_and_nans_float_noise():
-    # 100, 100.001, 100.002: 分散は 1e-6。平均 100.001、SE = 0.001/sqrt(3)
+    # 100, 100.001, 100.002: the variance is 1e-6. Mean 100.001, SE = 0.001/sqrt(3)
     t = s8._pips_tstat(
         pd.Series([3.0]),
         pd.Series([300.003]),
         pd.Series([100.0**2 + 100.001**2 + 100.002**2]),
     )
     assert t.iloc[0] == pytest.approx(100.001 / (0.001 / 3**0.5), rel=1e-3)
-    # 0.1 を3回: 2乗和・合計が浮動小数点で割り切れず、分散が 1e-18 程度の正になる
+    # 0.1 three times: the sum of squares and the sum are not exact in floating point, and the variance becomes a positive value of about 1e-18
     noise = s8._pips_tstat(
         pd.Series([3.0]), pd.Series([0.1 + 0.1 + 0.1]), pd.Series([0.1**2 * 3])
     )
@@ -266,16 +266,16 @@ def test_pips_tstat_keeps_small_but_nonzero_deviation_and_nans_float_noise():
 @pytest.mark.parametrize(
     "mean, var, is_nan",
     [
-        (100.0, 2e-8, False),  # 閾値 = 1e-12 * 2乗平均(≈1e4) = 1e-8
+        (100.0, 2e-8, False),  # threshold = 1e-12 * mean square (≈1e4) = 1e-8
         (100.0, 5e-9, True),
-        (0.0, 2e-12, False),  # 2乗平均が 1 未満なので下限 1 が適用され、閾値は 1e-12
+        (0.0, 2e-12, False),  # the mean square is below 1, so the lower limit 1 applies and the threshold is 1e-12
         (0.0, 5e-13, True),
         (0.01, 2e-12, False),
         (0.01, 5e-13, True),
     ],
 )
 def test_pips_tstat_nan_threshold_is_1e12_of_max_mean_square_and_one(mean, var, is_nan):
-    # n=2 の標本 mean±d は不偏分散が 2d^2
+    # A sample mean±d with n=2 has an unbiased variance of 2d^2
     d = (var / 2) ** 0.5
     t = s8._pips_tstat(
         pd.Series([2.0]),
@@ -309,10 +309,10 @@ def test_run_writes_rank_by_tstat_sorted_desc_with_nan_last(monkeypatch, tmp_pat
     assert tstat["pips_tstat"][2:].isna().all()
     assert tstat["pips_tstat"][:2].notna().all()
 
-    # 対象集合は rank_by_pips_avg.csv と同じで、列は pips_tstat が増えるだけ
+    # The target set is the same as rank_by_pips_avg.csv, and the only added column is pips_tstat
     assert set(tstat["slug"]) == set(avg["slug"])
     assert list(tstat.columns) == list(avg.columns) + ["pips_tstat"]
-    # 既存の順位は t値の影響を受けない
+    # The existing rankings are not affected by the t-value
     assert avg["pips_avg_per_entry"].is_monotonic_decreasing
     assert "pips_sq_sum_total" not in avg.columns
 
@@ -344,7 +344,7 @@ def test_run_as_of_writes_tstat_snapshot_and_keeps_existing_one(monkeypatch, tmp
     s8.run(_s8_args(as_of="2025-12"))
 
     rank_root = tmp_path / "rank" / "all"
-    assert not (rank_root / "rank_by_tstat.csv").exists()  # as-of は最新ランクを触らない
+    assert not (rank_root / "rank_by_tstat.csv").exists()  # as-of does not touch the latest rank
     snap_dir = rank_root / "snapshots" / "2025-12"
     assert (snap_dir / "rank_by_pips_avg.csv").exists()
     tstat_snap = snap_dir / "rank_by_tstat.csv"
@@ -389,7 +389,7 @@ def test_run_without_pips_sq_sum_total_skips_tstat_snapshot(monkeypatch, tmp_pat
 def test_run_min_sig_per_hour_applies_to_tstat_rank_too(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
     monkeypatch.delenv("S8_AS_OF", raising=False)
-    # 同じ標本で bars だけ違う: often は signals/hour が 0.5 以上、rare は未満
+    # The same sample with only bars differing: often has signals/hour of 0.5 or more, rare is below it
     often = _sq_rows("often", [[1, 2], [3, 4]])
     rare = _sq_rows("rare", [[1, 2], [3, 4]])
     for r in often:
@@ -438,7 +438,7 @@ def test_run_aggregates_only_last_rank_months(monkeypatch, tmp_path):
 # Guarantee: S8 run sends a strategy whose recovery_months exceeds recovery_months_max to dd_filtered.csv.
 def test_run_moves_strategy_over_recovery_months_max_to_dd_filtered(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
-    # 月次 1, 1, -30, 1, 100 → recovery_factor=73/30≈2.43, recovery_months=30/25.75≈1.2
+    # Monthly 1, 1, -30, 1, 100 → recovery_factor=73/30≈2.43, recovery_months=30/25.75≈1.2
     rows = [{
         "year": 2026, "month": m, "session": "all", "id": "rsi_zone", "slug": "slow",
         "entries_total": 20, "bars5m_total": 1000, "entry_rate": 0.02,

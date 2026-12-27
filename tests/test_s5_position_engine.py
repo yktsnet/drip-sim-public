@@ -240,7 +240,7 @@ def test_process_one_recomputes_output_without_recorded_args(tmp_path):
     parquet_root, positions_root, events_root = _setup_month(tmp_path)
     out_path = events_root / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
     out_path.parent.mkdir(parents=True)
-    # この変更より前に作った出力: 売買の引数を残していない
+    # Output that did not keep the trading arguments it was made with
     pd.DataFrame({"type": ["open"]}).to_parquet(out_path, index=False)
 
     assert _process(tmp_path, {}) == "wrote"
@@ -253,7 +253,7 @@ def test_process_one_removes_stale_output_when_no_event_remains(tmp_path):
     out_path = tmp_path / "pos_events" / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
     assert out_path.exists()
 
-    # 急変動の幅を全バーの値幅（10 pips）より小さくすると、どのバーでも建てられない
+    # If the sudden-move width is smaller than the range of every bar (10 pips), no bar can open a position
     assert _process(tmp_path, {"RR_TP_PIPS": "50", "RR_SL_PIPS": "50", "ABN_BURST_HL_PIPS": "5"}) == "skipped"
     assert not out_path.exists()
 
@@ -277,7 +277,7 @@ def test_s5_tp_40_then_s6_without_args_gives_40_minus_spread(tmp_path):
     import core.s6_position_pips as s6
 
     parquet_root, positions_root, events_root = _setup_month(tmp_path)
-    # 次のバーで建てた後、40 pips 上のバーで TP に届く
+    # Opens on the next bar, then reaches TP on a bar 40 pips higher
     bars_path = parquet_root / "year=2026" / "01.parquet"
     bars = pd.read_parquet(bars_path)
     bars.loc[3, "high"] = 100.0 + 0.45

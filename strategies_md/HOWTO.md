@@ -1,20 +1,20 @@
-# strategies_md ガイド
+# strategies_md guide
 
-戦略カタログの管理規約。本書は配下すべてのファイルが従う。
-
----
-
-## 1. 位置づけ
-
-`strategies_md/` は backtest パイプラインの **戦略仕様の正本**。kind 単位で「思想 (SPEC.md)」と「実装 (template.py)」を併置する。`core/s2_gen_strategies.py` は `template.py` を読み込み、`PARAMS_GRID` を直積展開して `$DRIP_SIM_DATA/strategies/<kind>/<slug>.py` を生成する。
+Management conventions of the strategy catalog. All files under this directory follow this document.
 
 ---
 
-## 2. ディレクトリ構成
+## 1. Position
+
+`strategies_md/` is the **source of truth for the strategy specifications** of the backtest pipeline. For each kind, the "idea (SPEC.md)" and the "implementation (template.py)" are placed side by side. `core/s2_gen_strategies.py` reads `template.py`, expands `PARAMS_GRID` as a Cartesian product, and generates `$DRIP_SIM_DATA/strategies/<kind>/<slug>.py`.
+
+---
+
+## 2. Directory layout
 
 ```
 strategies_md/
-├── HOWTO.md                       ← 本書
+├── HOWTO.md                       ← this document
 └── <category>/
     └── <kind>/
         ├── SPEC.md
@@ -23,83 +23,83 @@ strategies_md/
 
 ---
 
-## 3. ファイル責務
+## 3. Responsibility of each file
 
-| ファイル | 役割 | 機械可読 |
+| File | Role | Machine-readable |
 |---|---|---|
-| `HOWTO.md` | カタログ全体の規約 (本書) | × |
-| `<kind>/SPEC.md` | 個別kindの思想・位置・根拠・弱点 | × |
-| `<kind>/template.py` | 機械可読実装 (PARAMS_GRID + 関数群) | ○ |
+| `HOWTO.md` | Conventions of the whole catalog (this document) | × |
+| `<kind>/SPEC.md` | Idea, position, rationale and weaknesses of each kind | × |
+| `<kind>/template.py` | Machine-readable implementation (PARAMS_GRID + functions) | ○ |
 
-`s2_gen_strategies.py` が読むのは `template.py` のみ。
+`s2_gen_strategies.py` reads only `template.py`.
 
 ---
 
-## 4. 命名規則
+## 4. Naming rules
 
-| 対象 | 規則 | 例 |
+| Target | Rule | Example |
 |---|---|---|
-| カテゴリ名 | snake_case 単数形 | `oscillator`, `price_action` |
-| kind名 | snake_case | `rsi_zone`, `ma_cross` |
-| ディレクトリ名 | = kind名 と完全一致 | `rsi_zone/` |
-| ファイル名 | 固定 | `SPEC.md`, `template.py` |
-| 戦略.py slug (生成物) | `<key1><val1>_<key2><val2>` (key昇順) | `distance_from_mid20_rsi_period14.py` |
-| 戦略ID (生成物) | `<kind>__<slug>` | `rsi_zone__distance_from_mid20_rsi_period14` |
+| Category name | snake_case, singular | `oscillator`, `price_action` |
+| kind name | snake_case | `rsi_zone`, `ma_cross` |
+| Directory name | Exactly matches the kind name | `rsi_zone/` |
+| File name | Fixed | `SPEC.md`, `template.py` |
+| strategy.py slug (generated) | `<key1><val1>_<key2><val2>` (ascending order of keys) | `distance_from_mid20_rsi_period14.py` |
+| Strategy ID (generated) | `<kind>__<slug>` | `rsi_zone__distance_from_mid20_rsi_period14` |
 
 ---
 
-## 5. template.py 仕様
+## 5. template.py specification
 
-`s2_gen_strategies.py` が import する。**純Pythonとして valid**。プレースホルダー文字列置換は使わない。
+Imported by `s2_gen_strategies.py`. **Valid as pure Python**. Placeholder string substitution is not used.
 
-### 必須シンボル
+### Required symbols
 
 ```python
-KIND: str                    # = ディレクトリ名
-CATEGORY: str                # 親カテゴリ名
-DESCRIPTION: str             # 1行説明
-PARAMS_GRID: dict[str, list] # 直積展開元
+KIND: str                    # = directory name
+CATEGORY: str                # parent category name
+DESCRIPTION: str             # one-line description
+PARAMS_GRID: dict[str, list] # source of the Cartesian product expansion
 
 def required_features(params: dict) -> list[str]: ...
 def apply_indicators(df, params: dict): ...
 def apply_entry_flag(df, params: dict): ...
 ```
 
-### apply_entry_flag 出力規約
+### Output convention of apply_entry_flag
 
-`core/s3_calc_positions.py`以降との互換維持のため、以下の3カラムを書く。
+To stay compatible with `core/s3_calc_positions.py` onward, write the following 3 columns.
 
-| カラム | 型 | 意味 |
+| Column | Type | Meaning |
 |---|---|---|
-| `entry_flag` | bool | エントリー成立 |
-| `buy_sell` | `'BUY'` / `'SELL'` / `pd.NA` | 方向 |
-| `trend_dir` | `'UP'` / `'DOWN'` / `pd.NA` | 相場文脈 |
+| `entry_flag` | bool | Entry holds |
+| `buy_sell` | `'BUY'` / `'SELL'` / `pd.NA` | Direction |
+| `trend_dir` | `'UP'` / `'DOWN'` / `pd.NA` | Market context |
 
-- BUY/SELL両方向を1関数内で扱う
-- 同一barで両方向条件が成立する場合は `apply_entry_flag` 内で排他化する
-- 関数は破壊的に df に列を書き、df を return する
+- Handle both BUY and SELL in one function
+- If the conditions of both directions hold in the same bar, make them mutually exclusive inside `apply_entry_flag`
+- The function writes the columns to df destructively and returns df
 
-### 制約
+### Constraints
 
-- 標準ライブラリ + `pandas`, `numpy` のみ import
-- 外部設定ファイル参照禁止 (yaml読み込み等)
-- `PARAMS_GRID` は dict literal で直接記述 (動的生成禁止)
-- list の値は静的に解決可能なリテラルのみ
+- Import only the standard library + `pandas`, `numpy`
+- Referring to external configuration files is prohibited (such as loading yaml)
+- Write `PARAMS_GRID` directly as a dict literal (dynamic generation prohibited)
+- The values of the lists must be literals that can be resolved statically
 
-### 雛形
+### Skeleton
 
 ```python
 """
 <kind> - <DESCRIPTION>
 
-詳細思想は SPEC.md を参照。
+See SPEC.md for the detailed idea.
 """
 import pandas as pd
 import numpy as np
 
 KIND = "rsi_zone"
 CATEGORY = "oscillator"
-DESCRIPTION = "RSI が中立から離れた領域での反転"
+DESCRIPTION = "Reversal in the zone where RSI is away from neutral"
 
 PARAMS_GRID = {
     "rsi_period": [14, 21],
@@ -140,67 +140,67 @@ def apply_entry_flag(df, params: dict):
     return df
 ```
 
-（この`rsi_zone`の雛形は`strategies_md/oscillator/rsi_zone/`にそのまま置いてある教科書的なダミー実装）
+(This `rsi_zone` skeleton is a textbook dummy implementation, placed as is in `strategies_md/oscillator/rsi_zone/`)
 
 ---
 
-## 6. SPEC.md 仕様
+## 6. SPEC.md specification
 
-### 必須セクション (この4つのみ)
+### Required sections (these 4 only)
 
 ```markdown
 # <kind>
 
-## 思想
-このkindが何を捉えようとしているか。背後の市場仮説。
+## Idea
+What this kind tries to capture. The market hypothesis behind it.
 
-## 親カテゴリでの位置
-同じ <category>/ 配下の兄弟kindと比べて何が違うか。重複していないか。
-ここでカテゴリ内のMECEを担保する。
+## Position in the parent category
+How it differs from the sibling kinds under the same <category>/. Whether it overlaps with them.
+This is where MECE within the category is ensured.
 
-## パラメータ根拠
-PARAMS_GRID の各軸・各値がなぜその選択か。
+## Parameter rationale
+Why each axis and each value of PARAMS_GRID was chosen.
 
-## 弱点・留意点
-このkindで利益が出ない相場、誤検知パターン、運用上の注意。
+## Weaknesses and caveats
+Markets in which this kind makes no profit, false detection patterns, operational cautions.
 ```
 
 ---
 
-## 7. パラメータ設計指針
+## 7. Parameter design guideline
 
-- **軸数**: 最大 3
-- **各軸の値数**: 2〜3
-- **1 kind あたり戦略数**: 4〜6 が目安、上限 8
-- **値の決め方**: 等分散 (8/14/21 のような均等3点) より、**意味分散** (標準値・ノイズ低減版・厳格版 のような根拠ベース) を優先
-- 値の根拠は SPEC.md `## パラメータ根拠` に必ず書く
+- **Number of axes**: at most 3
+- **Number of values per axis**: 2–3
+- **Number of strategies per kind**: 4–6 as a guide, at most 8
+- **How to decide values**: prefer **spread of meaning** (rationale-based, such as standard value, noise-reduced version, strict version) over even spacing (three evenly spaced points such as 8/14/21)
+- Always write the rationale of the values in `## Parameter rationale` of SPEC.md
 
-軸を増やすより値を絞るほうが共倒れを避けられる。
-
----
-
-## 8. レビュー観点
-
-- [ ] `template.py` が python として import 可能 (構文エラーなし)
-- [ ] 必須シンボル (`KIND, CATEGORY, DESCRIPTION, PARAMS_GRID` + 3関数) が全て存在
-- [ ] `KIND` がディレクトリ名と一致
-- [ ] `CATEGORY` が親ディレクトリ名と一致
-- [ ] `apply_entry_flag` が3カラム (`entry_flag, buy_sell, trend_dir`) を書く
-- [ ] BUY/SELL両方向の条件が記述されている (片側固定になっていない)
-- [ ] `required_features` の戻り値が `import/feature_registry.yaml` の precompute に存在
-- [ ] PARAMS_GRID の各軸の値の根拠が SPEC.md に書かれている
-- [ ] SPEC.md に `## 親カテゴリでの位置` があり、兄弟kindとの差別化が記述されている
+Narrowing the values avoids going down together better than adding axes.
 
 ---
 
-## 9. 用語
+## 8. Review points
 
-| 用語 | 意味 |
+- [ ] `template.py` can be imported as python (no syntax errors)
+- [ ] All required symbols (`KIND, CATEGORY, DESCRIPTION, PARAMS_GRID` + 3 functions) exist
+- [ ] `KIND` matches the directory name
+- [ ] `CATEGORY` matches the parent directory name
+- [ ] `apply_entry_flag` writes the 3 columns (`entry_flag, buy_sell, trend_dir`)
+- [ ] The conditions of both BUY and SELL are written (not fixed to one side)
+- [ ] The return value of `required_features` exists in precompute of `import/feature_registry.yaml`
+- [ ] The rationale of the values of each axis of PARAMS_GRID is written in SPEC.md
+- [ ] SPEC.md has `## Position in the parent category`, and the differentiation from sibling kinds is described
+
+---
+
+## 9. Terms
+
+| Term | Meaning |
 |---|---|
-| kind | 戦略の種別 (例: rsi_zone) |
-| パラメータ | 1 kind 内で振る変数 (例: rsi_period=14) |
-| 戦略 | kind × パラメータ1組合せ |
-| グリッド | PARAMS_GRID。各軸の値リスト |
-| 直積展開 | グリッドからパラメータ組合せ列挙 |
-| slug | パラメータ値で構成されるファイル名 |
-| 戦略.py | 直積展開後にs2が生成する個別ファイル |
+| kind | Type of strategy (e.g. rsi_zone) |
+| parameter | A variable moved within one kind (e.g. rsi_period=14) |
+| strategy | kind × one combination of parameters |
+| grid | PARAMS_GRID. The list of values of each axis |
+| Cartesian product expansion | Enumerating the parameter combinations from the grid |
+| slug | The file name composed of the parameter values |
+| strategy.py | The individual files s2 generates after the Cartesian product expansion |
