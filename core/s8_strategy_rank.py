@@ -1,5 +1,5 @@
 """
-s8_strategy_rank.py — equivalent to K5: Recovery Factor filter + strategy ranking
+s8_strategy_rank.py: Recovery Factor filter + strategy ranking (K5 equivalent)
 
 Processing flow:
   1. From monthly_all.csv in summary/all/, calculate the Recovery Factor (total_pips / maximum DD)
@@ -7,10 +7,10 @@ Processing flow:
   2. Exclude strategies that do not meet the criteria
   3. Rank on the data of the latest N months (by pips_avg / pips_sum / t-value)
 
-The Ban is applied here. Banned candidates are removed from the target before the DD filter.
+The Ban is applied here: banned candidates are dropped before the DD filter.
   With as-of   : ban/asof/<as_of>/entry_ban_all.yaml (made by s4 --as-of)
   Without as-of: the latest entry_ban_all_*.yaml in ban/
-If there is no Ban file, nobody is removed.
+With no Ban file, no candidate is dropped.
 
 Output:
   rank/all/rank_by_pips_avg.csv
@@ -23,7 +23,7 @@ Environment variables / s8_config.json:
   S8_RF_MIN               lower limit of Recovery Factor (default: 2.0)
   S8_RECOVERY_MONTHS_MAX  upper limit of recovery months (default: 6.0)
   S8_MIN_SIG_PER_HOUR     minimum signal frequency to be ranked, signals/hour (default: 0.1)
-  S8_AS_OF                with YYYY-MM, makes a snapshot as of the end of that month (if omitted, based on the current time)
+  S8_AS_OF                YYYY-MM: snapshot as of that month end (omitted: based on the current time)
 """
 
 import argparse
@@ -44,7 +44,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rf-min", type=float, default=None, help="lower limit of Recovery Factor (env/s8_config: S8_RF_MIN, default: 2.0)")
     p.add_argument("--recovery-months-max", type=float, default=None, help="upper limit of recovery months (env/s8_config: S8_RECOVERY_MONTHS_MAX, default: 6.0)")
     p.add_argument("--min-sig-per-hour", type=float, default=None, help="minimum signal frequency, signals/hour (env/s8_config: S8_MIN_SIG_PER_HOUR, default: 0.1)")
-    p.add_argument("--as-of", default=None, help="with YYYY-MM, make a snapshot as of the end of that month (env: S8_AS_OF)")
+    p.add_argument("--as-of", default=None, help="YYYY-MM: make a snapshot as of that month end (env: S8_AS_OF)")
     return p.parse_args()
 from lib.env_paths import get_backtest_data_root
 
@@ -125,7 +125,7 @@ def _pips_tstat(n: pd.Series, total: pd.Series, sq_total: pd.Series) -> pd.Serie
     n = n.astype(float)
     mean = total / n
     var = (sq_total - total * total / n) / (n - 1)
-    # When all entries have the same value, treat the tiny positive variance left by cancellation (on the order of double precision error) as 0
+    # With identical entries, cancellation can leave a tiny positive variance (double precision noise); treat it as 0
     scale = (sq_total / n).clip(lower=1.0)
     var = var.where((n >= 2) & (var > 1e-12 * scale))
     return mean / (var**0.5 / n**0.5)
@@ -265,12 +265,12 @@ def run(args: argparse.Namespace | None = None) -> None:
 
     passed_keys = set(zip(passed_dd["id"], passed_dd["slug"]))
     # A per-row apply(axis=1) loses the column information on a 0-row df_recent and raises KeyError,
-    # so judge with MultiIndex.isin (the column structure is kept even with 0 rows).
+    # so use MultiIndex.isin (keeps the column structure even with 0 rows).
     recent_passed = df_recent[
         pd.MultiIndex.from_frame(df_recent[["id", "slug"]]).isin(passed_keys)
     ]
 
-    # Old s7 output has no pips_sq_sum_total. It cannot be summed even if only some months lack it
+    # Old s7 output has no pips_sq_sum_total. If even some months lack it, it cannot be summed
     has_sq = (
         "pips_sq_sum_total" in recent_passed.columns
         and not recent_passed["pips_sq_sum_total"].isna().any()

@@ -1,11 +1,11 @@
 """
-s5_position_engine.py — equivalent to K4: position calculation
+s5_position_engine.py: position calculation (K4 equivalent)
 
-Design (version without sessions):
-- Entry hours: all bars in 00:00-17:00 (is_own_session=1)
+Design (no sessions):
+- Entry window: all bars in 00:00-17:00 (is_own_session=1)
 - EOD: fixed at 17:00
 - session column: carries over the session information of the entry bar (for the s7 summary)
-- TP/SL judgment: done on all bars
+- TP/SL: checked on all bars
 """
 
 import argparse
@@ -28,7 +28,7 @@ META_KEY_S5 = META_PREFIX + "s5"
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="S5: position calculation (TP/SL/EOD/SPARK judgment)")
+    p = argparse.ArgumentParser(description="S5: position calculation (TP/SL/EOD/SPARK checks)")
     add_trading_args(p, lot=True, eod=True)
     p.add_argument("--jobs", type=int, default=None, help="number of parallel processes (env: S5_JOBS, default: cpu_count)")
     return p.parse_args()
@@ -70,7 +70,7 @@ def _parse_year_month(path: Path) -> tuple[int, int]:
 
 
 def _trade_params(env: dict) -> dict:
-    """The trading arguments that determine the output. Kept in the output and compared with the current values on the next run."""
+    """The trading arguments that determine the output. They are recorded in the output and compared with the current values on the next run."""
     return {
         "pip_size": _fv(env, "PIP_SIZE", 0.01),
         "tp_pips": _fv(env, "RR_TP_PIPS", 30.0),
@@ -108,7 +108,7 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
         c = float(r["close"])
         idx = _hm(str(t))
 
-        # TP/SL judgment
+        # TP/SL check
         toc = []
         for j, p in enumerate(opens):
             if p.get("born", -1) >= i:
@@ -245,7 +245,7 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
                 )
         pend = keep
 
-        # Add to the queue executed on the next bar (all bars in 00:00-17:00)
+        # Queue for execution on the next bar (all bars in 00:00-17:00)
         fl = int(r.get("entry_flag", 0)) == 1
         own = int(r.get("is_own_session", 0)) == 1
         sd_now = str(r.get("side", "")).strip().upper()
@@ -308,7 +308,7 @@ def _process_one(
     if out_path.exists():
         in_mtime = max(pq_path.stat().st_mtime, sig_path.stat().st_mtime)
         fresh = out_path.stat().st_mtime >= in_mtime
-        # Old output that did not keep the arguments has empty meta, so it counts as different arguments and is rebuilt
+        # Old output with no recorded arguments has empty meta, which never matches, so it is rebuilt
         if fresh and read_meta(out_path).get(META_KEY_S5) == params:
             return "skipped"
 
@@ -322,7 +322,7 @@ def _process_one(
         result = build_events(bars, sig, tid, env)
 
         if not result:
-            # If events made with old arguments remained, later stages would read them as the result of this run
+            # Otherwise later stages would read events made with old arguments as the result of this run
             out_path.unlink(missing_ok=True)
             return "skipped"
 

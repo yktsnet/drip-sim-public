@@ -1,7 +1,7 @@
 """
-lib/features.py — library that calculates the raw features
-- All right-aligned (time t uses only data up to t)
-- Column naming rule: indicator name + parameters in snake notation
+lib/features.py: raw feature calculations
+- Every feature is right-aligned (the value at t uses only data up to t)
+- Column naming rule: indicator name + parameters in snake case
 - Called from: core/s1_enrich_parquet.py
 """
 import numpy as np
@@ -276,7 +276,7 @@ def ichimoku_span_b(df: pd.DataFrame, span_b: int) -> pd.Series:
 
 # SMA
 
-# sma() is defined above — only added to compute_all()
+# sma() is defined above; it only needs adding to compute_all()
 
 
 # ADX / DI+ / DI-  (Wilder DMI)
@@ -347,7 +347,7 @@ def _prev_daily_ohlc(df: pd.DataFrame):
 def pivot_points(df: pd.DataFrame) -> dict:
     """
     Returns dict: pivot_p, pivot_r1, pivot_s1, pivot_r2, pivot_s2 (float32 Series)
-    Gives all bars of the day fixed values from the previous day's H/L/C.
+    All bars of a day get fixed values computed from the previous day's H/L/C.
     """
     ph, pl, pc = _prev_daily_ohlc(df)
     p = (ph + pl + pc) / 3
@@ -365,7 +365,7 @@ def pivot_points(df: pd.DataFrame) -> dict:
 def prev_day_high_low(df: pd.DataFrame) -> dict:
     """
     Returns dict: prev_day_high_1/5, prev_day_low_1/5 (float32 Series)
-    Gives each bar the daily H/L of the previous N days.
+    Each bar gets the high and low over the previous N days.
     """
     dates = df["time_utc"].dt.date
     daily = df.groupby(dates).agg(h=("high", "max"), l=("low", "min"))

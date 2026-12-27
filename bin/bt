@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Non-interactive entry point of drip-sim, for AI and scripts.
-# Running it without arguments is not turned into the interactive mode (bt.py flow); it keeps
-# bt.py's own "no arguments = help", so calls without standard input do not hang.
+# With no arguments it does not start the interactive mode (bt.py flow). It keeps bt.py's own
+# "no args = help", so a call without stdin does not hang.
 # For interactive use, call `python3 bt.py flow` directly.
 set -u
 

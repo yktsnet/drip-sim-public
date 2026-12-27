@@ -8,7 +8,7 @@ import bt
 
 # Guarantee: Each stage name in STAGES of bt points to a script file that actually exists under core/.
 def test_stage_scripts_exist():
-    """The script each entry of STAGES points to exists in core/ (detects leftovers)."""
+    """The script each entry of STAGES points to exists in core/ (catches stale entries)."""
     core = Path(__file__).resolve().parents[1] / "core"
     for name, script in bt.STAGES.items():
         assert (core / script).exists(), f"stage {name!r} -> core/{script} not found"
@@ -23,7 +23,7 @@ def test_pipeline_order_is_s1b_through_s8():
 
 # Guarantee: Concatenating PHASES of bt (the phase split of bt flow) from the start exactly matches PIPELINE_ORDER.
 def test_phases_cover_pipeline_order_exactly():
-    """PHASES (the phases of bt flow) divides the stages of PIPELINE_ORDER with nothing missing or extra."""
+    """PHASES (the phases of bt flow) splits PIPELINE_ORDER with no stage missing or added."""
     flattened = [name for _, stages in bt.PHASES for name in stages]
     assert flattened == bt.PIPELINE_ORDER
 
@@ -233,7 +233,7 @@ def test_flow_aborts_phase_on_stage_failure_and_returns_to_menu(monkeypatch, cap
 
 # Guarantee: bt <stage> [options] launches [sys.executable, core/<script>, *extra_args] with subprocess.run and passes the extra arguments as they are.
 def test_stage_dispatch_forwards_extra_args_to_subprocess(monkeypatch):
-    """When running a single stage, `bt <stage> <options>` actually passes the extra arguments to subprocess
+    """Running `bt <stage> <options>` passes the extra arguments on to subprocess
     (_run_stage itself is not mocked; the real path that starts subprocess is used)."""
     calls = []
 
@@ -323,7 +323,7 @@ def test_fzf_select_not_found_in_path(monkeypatch, capsys):
 # Guarantee: bt _fzf_select calls subprocess.run(["fzf", f"--prompt={prompt}> "], input="\n".join(choices), capture_output=True, text=True).
 # Guarantee: bt _fzf_select returns the string if fzf returns a non-empty line with exit code 0.
 def test_fzf_select_invokes_real_subprocess_with_expected_args(monkeypatch):
-    """_fzf_select itself is not mocked; verifies the arguments actually passed to subprocess.run
+    """Without mocking _fzf_select itself, checks the arguments it passes to subprocess.run
     (--prompt, input, capture_output, text)."""
     monkeypatch.setattr(bt.shutil, "which", lambda name: "/usr/bin/fzf")
     captured = {}

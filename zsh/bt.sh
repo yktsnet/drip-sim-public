@@ -1,4 +1,4 @@
-# For interactive use by people. Source this file in .zshrc etc. to use `bt`/`bt-py`.
+# For interactive use by people. Source this file (e.g. in .zshrc) to use `bt`/`bt-py`.
 # To call it non-interactively from AI or scripts, use `bin/bt <stage> [args]` (an executable script that does not depend on the shell).
 #
 # Usage:

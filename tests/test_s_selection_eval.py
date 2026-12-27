@@ -78,7 +78,7 @@ def test_hand_calculated_row(data):
 # Guarantee: The selection eval counts candidates without a row in M+1 as 0 pips.
 def test_universe_counts_missing_next_month_as_zero_pips(data):
     _basic_monthly(data)
-    # e has no row in February → 0. Even if selected, it goes into the mean as 0
+    # e has no row in February → 0. Even when selected, it counts as 0 in the mean
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["e", "d", "f"])
 
     ev.run(_ns())
@@ -161,7 +161,7 @@ def test_summary_printed_per_rank_file(data, capsys):
              _m(2026, 2, "d", 20.0), _m(2026, 2, "f", -15.0), _m(2026, 2, "g", 1000.0)]
     rows += [_m(2026, 3, s, v) for s, v in zip("abcdef", [1, 2, 3, 4, 5, 6])]
     _write_monthly(data, rows)
-    # January: difference +40/6, correlation +1. February: mean of the population a..g is 3, the selection 2 → difference -1, correlation -1
+    # January: difference +40/6, correlation +1. February: the population a..g averages 3 and the selection 2 → difference -1, correlation -1
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["d", "a", "b"])
     _write_rank(data, "2026-02", "rank_by_pips_avg", ["a", "b", "c"])
 
@@ -181,7 +181,7 @@ def test_from_until_limit_snapshot_range_and_do_not_read_outside(data):
     rows += [_m(2026, 2, "a", 10.0), _m(2026, 2, "b", -5.0), _m(2026, 3, "a", 1.0)]
     _write_monthly(data, rows)
     _write_rank(data, "2026-01", "rank_by_pips_avg", ["a", "b", "c"])
-    # Snapshots outside the range also have next-month data. If they were not narrowed by the range, they would be read
+    # Snapshots outside the range also have next-month data. Without the range filter they would be read
     # and fail with EmptyDataError (2025-12 on the from side, 2026-02 on the until side)
     for snap in ("2025-12", "2026-02"):
         d = data / "rank" / "all" / "snapshots" / snap

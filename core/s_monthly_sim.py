@@ -4,8 +4,8 @@ s_monthly_sim.py — Monthly backtest simulation
 Runs snapshot strategies with pips_avg_per_entry >= 0.3 over past 12 complete months.
 Output: drip_sim_data/monthly/{YYYY-MM}/ALL/{date}.csv
 
-The calculation goes through the same functions as S3 → S5 → S6 (apply the strategy to all bars of the month,
-narrow by the S3 interval, turn into events with S5, get pips with S6). The daily rows count closed events by the day they closed.
+It calls the same functions as S3 → S5 → S6 (apply the strategy to all bars of the month,
+thin by the S3 interval, turn into events with S5, calculate pips with S6). Each daily row counts closed events by the day they closed.
 
 Run:
   python3 s_monthly_sim.py
@@ -79,8 +79,8 @@ def _load_strategy(path: Path):
 
 
 def _month_closes(mod, df_month: pd.DataFrame, ident: str, env: dict) -> pd.DataFrame:
-    """Apply one strategy to all bars of the month with the same steps as S3 → S5 → S6, and return the closed
-    events in 2 columns: the day they closed (date) and pips_net."""
+    """Run one strategy over all bars of the month with the same steps as S3 → S5 → S6, and return the closed
+    events as 2 columns: the day they closed (date) and pips_net."""
     empty = pd.DataFrame({"date": [], "pips_net": []})
     interval = int(float(env.get("ENTRY_INTERVAL_MIN", 30)))
     sig = compute_entries(mod, df_month, interval)
@@ -166,7 +166,7 @@ def run(args: argparse.Namespace | None = None) -> None:
             d for d in days
             if not (monthly_root / f"{month.year}-{month.month:02d}" / SESSION / f"{d}.csv").exists()
         ]
-        # Run once per month, not per day, so that state across days, such as the entry stop after SPARK in S5, matches S3–S6
+        # Run once per month, not once per day, so that state carried across days (e.g. S5's entry block after SPARK) matches S3–S6
         sess_bars = df_month[
             (df_month["time_utc"].dt.hour >= START_HOUR) & (df_month["time_utc"].dt.hour < END_HOUR)
         ]

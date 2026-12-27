@@ -7,7 +7,7 @@ Environment variables:
   S3_BAN_FILE=path    : path of the Ban list YAML (not set = no Ban)
   ENTRY_JOBS          : parallelism (a number or auto)
   ENTRY_INTERVAL_MIN  : entry interval (minutes). Keeps entry_flag only when the minute of the bar is a multiple of it
-                        (not set = 30, a default that assumes a judgment interval close to live operation.
+                        (not set = 30, a default that approximates the decision interval in live trading.
                         With 5, every 5-minute bar can be an entry)
 """
 
@@ -121,13 +121,13 @@ def _add_session_column(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-# Key that keeps "the arguments it was made with" in the output parquet. S5 and S6 keep their own arguments the same way.
+# Key under which an output parquet records the arguments it was made with. S5 and S6 record theirs the same way.
 META_PREFIX = "drip_sim."
 META_KEY_S3 = META_PREFIX + "s3"
 
 
 def read_meta(path: Path) -> dict:
-    """Take only the drip_sim.* keys out of the parquet schema metadata. Empty if it cannot be read."""
+    """Return only the drip_sim.* keys from the parquet schema metadata. Empty if it cannot be read."""
     try:
         md = pq.read_schema(path).metadata or {}
     except Exception:
@@ -209,7 +209,7 @@ def _process_strategy_month(
     if out_path.exists():
         in_mtime = max(strategy_path.stat().st_mtime, parquet_path.stat().st_mtime)
         fresh = out_path.stat().st_mtime >= in_mtime
-        # Old output that did not keep the arguments has empty meta, so it counts as different arguments and is rebuilt
+        # Old output with no recorded arguments has empty meta, which never matches, so it is rebuilt
         if fresh and read_meta(out_path).get(META_KEY_S3) == params:
             return False
 
@@ -217,7 +217,7 @@ def _process_strategy_month(
         mod = _load_strategy(strategy_path)
         result = compute_entries(mod, pd.read_parquet(parquet_path), entry_interval_min)
         if result is None:
-            # If output made with old arguments remained, later stages would read it as the result of this run
+            # Otherwise later stages would read output made with old arguments as the result of this run
             out_path.unlink(missing_ok=True)
             return False
 

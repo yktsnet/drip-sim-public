@@ -1,5 +1,5 @@
 """
-s7_position_summary.py — equivalent to K4c: position summary
+s7_position_summary.py: position summary (K4c equivalent)
 
 Summarizes the parquet in pos_events/ and writes monthly, quarterly and yearly CSVs per strategy.
 Not split by session (all bars in 00:00-17:00 are treated as one).

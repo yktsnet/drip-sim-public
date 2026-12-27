@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Print one line to stdout: the path of a python3 that has pandas/pyarrow.
-# Discovery logic shared by bin/bt (for AI and scripts). This is the only source of truth.
+# Print, as a single line on stdout, the path of a python3 that has pandas/pyarrow.
+# Discovery logic shared by bin/bt (for AI and scripts) and zsh/bt.sh. Single source of truth.
 set -u
 
 p="$(command -v python3)" || {

@@ -154,7 +154,7 @@ def _fresh_inputs(tmp_path):
     strategy_path = tmp_path / "a20.py"
     strategy_path.write_text(STRATEGY_SRC)
     parquet_path = tmp_path / "01.parquet"
-    # Use a strategy whose entry_flag is set on every 5-minute bar, so that the interval makes a difference in the output
+    # Make entry_flag fire on every 5-minute bar, so that the interval changes the output
     df = _bars()
     df["rsi14"] = 10
     df.to_parquet(parquet_path, index=False)
@@ -183,7 +183,7 @@ def test_process_strategy_month_recomputes_when_entry_interval_changes(tmp_path)
 # Guarantee: S3 _process_strategy_month recomputes an output that does not record the entry_interval_min used to create it.
 def test_process_strategy_month_recomputes_output_without_recorded_interval(tmp_path):
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
-    # Output that did not keep the interval it was made with
+    # Output with no record of the interval it was made with
     pd.DataFrame({"time_utc": [pd.Timestamp("2026-01-05", tz="UTC")], "entry_flag": [1]}).to_parquet(
         out_path, index=False
     )
@@ -197,8 +197,8 @@ def test_process_strategy_month_removes_stale_output_when_no_entry_remains(tmp_p
     strategy_path, parquet_path, out_path = _fresh_inputs(tmp_path)
     assert s3._process_strategy_month(strategy_path, parquet_path, out_path, entry_interval_min=5) is True
 
-    # When the strategy is changed so that no entry occurs, the output made with the previous arguments disappears
-    # Change the length of the replacement. With the same length, mtime and size are the same and the old .pyc is read
+    # Changing the strategy so that it never enters removes the output made with the previous arguments
+    # The replacement changes the file length: with the same length, mtime and size would match and the old .pyc would be read
     strategy_path.write_text(STRATEGY_SRC.replace("<= 20", "<= -1000"))
     assert s3._process_strategy_month(strategy_path, parquet_path, out_path, entry_interval_min=30) is False
     assert not out_path.exists()

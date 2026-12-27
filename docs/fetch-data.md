@@ -6,7 +6,7 @@
 {"time_utc": "2025-01-06T00:00:00Z", "open": 150.0, "high": 150.012, "low": 149.948, "close": 149.967}
 ```
 
-- `time_utc`: ISO8601、UTC
+- `time_utc`: ISO 8601, UTC
 - `open`/`high`/`low`/`close`: numbers
 
 ## Example source
@@ -17,6 +17,6 @@
 npx dukascopy-node -i eurusd -from 2025-01-01 -to 2025-03-31 -t m5 -f json
 ```
 
-The column names of the JSON it outputs (`timestamp`/`open`/`high`/`low`/`close`) differ from the schema above, so convert `time_utc` to an ISO8601 string and save it as `$DRIP_SIM_DATA/bt_data/<pair>_m5_<year>.jsonl`. The conversion takes only a script of a few lines, so this repo does not bundle a conversion tool.
+The column names in its JSON output (`timestamp`/`open`/`high`/`low`/`close`) differ from the schema above, so convert the timestamp into an ISO 8601 string in `time_utc` and save the result as `$DRIP_SIM_DATA/bt_data/<pair>_m5_<year>.jsonl`. A script of a few lines can do the conversion, so this repo does not bundle a tool for it.
 
-You may choose the currency pair and source to suit how you get the data; the pipeline side (`core/`, `lib/`) does not depend on a specific pair.
+You can choose whichever currency pair and source are convenient; the pipeline (`core/`, `lib/`) does not depend on a specific pair.

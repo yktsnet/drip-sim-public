@@ -1,9 +1,9 @@
 """
-s_selection_eval.py — summarize how well the selection worked
+s_selection_eval.py: how well the selection worked
 
-For the candidates selected in the snapshot of each month end (rank_by_*.csv in rank/all/snapshots/<M>/),
-summarizes per month how much they earned in the next month (M+1), compared with all candidates.
-Next-month results are measured with pips_sum_total of monthly_all.csv from s7.
+For each month-end snapshot (rank_by_*.csv in rank/all/snapshots/<M>/), totals what the selected
+candidates earned in the following month (M+1) and compares it with all candidates.
+Next-month results come from pips_sum_total in s7's monthly_all.csv.
 
   Population                      : candidates that appeared at least once in the monthly CSVs up to M
   Candidates with no row in M+1   : treated as 0 pips
@@ -52,7 +52,7 @@ def _month_arg(value: str) -> str:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="summarize per month how well the selection worked (next-month results)")
+    p = argparse.ArgumentParser(description="report, month by month, how well the selection worked (next-month results)")
     p.add_argument("--top", type=int, default=10, help="number of candidates used for the top-K summary (default: 10)")
     p.add_argument("--from", dest="from_month", type=_month_arg, default=None, help="earliest snapshot month to include, YYYY-MM")
     p.add_argument("--until", dest="until_month", type=_month_arg, default=None, help="latest snapshot month to include, YYYY-MM")

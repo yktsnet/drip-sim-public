@@ -164,7 +164,7 @@ def test_run_skips_month_without_snapshot(monkeypatch, tmp_path, capsys):
     assert "no snapshot for 2026-01" in capsys.readouterr().out
 
 
-# Matching the monthly sim against S3 → S5 → S6 --------------------------------
+# Parity between the monthly sim and S3 → S5 → S6 ------------------------------
 
 PARITY_STRATEGY = (
     "import numpy as np\n"
@@ -244,8 +244,8 @@ def test_run_matches_s3_s5_s6_entries_and_pips_per_day(monkeypatch, tmp_path):
     closes = ev[ev["type"] == "close"].copy()
     closes["day"] = pd.to_datetime(closes["time_utc"], utc=True).dt.strftime("%Y-%m-%d")
     expected = closes.groupby("day")["pips_net"].agg(["count", "sum"])
-    assert expected["count"].sum() > 5  # there is something to match
-    assert {"TP", "SL"} <= set(closes["abnormal"])  # rows closed by TP and SL are matched too
+    assert expected["count"].sum() > 5  # make sure there is something to compare
+    assert {"TP", "SL"} <= set(closes["abnormal"])  # the comparison includes rows closed by TP and SL
 
     out_dir = tmp_path / "monthly" / "2026-02" / "ALL"
     for day, row in expected.iterrows():

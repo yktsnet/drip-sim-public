@@ -1,5 +1,5 @@
 """
-core/s2_gen_strategies.py — S2: generate strategy files
+core/s2_gen_strategies.py (S2): generate strategy files
 
 - Lists all strategies_md/*/*/template.py with glob
 - Expands PARAMS_GRID as a Cartesian product and generates strategies/<kind>/<slug>.py

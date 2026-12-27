@@ -199,8 +199,8 @@ def test_compute_all_returns_float32_series_for_every_key():
 
 # Guarantee: compute_all(df) returns every feature listed in precompute of import/feature_registry.yaml.
 def test_compute_all_covers_every_precompute_feature_in_registry():
-    """The precompute list of feature_registry.yaml exists in the output of compute_all()
-    with nothing missing or extra (a live check of the S1c/S2 contract)."""
+    """The precompute list in feature_registry.yaml matches the output of compute_all(),
+    nothing missing and nothing extra (a live check of the S1c/S2 contract)."""
     registry_path = Path(__file__).resolve().parents[1] / "import" / "feature_registry.yaml"
     registry = yaml.safe_load(registry_path.read_text())
     expected_names = set(registry["precompute"])
@@ -224,8 +224,8 @@ def test_compute_all_without_time_utc_skips_daily_features():
 
 # Guarantee: Every key of compute_all(df) is in the snake case form [a-z][a-z0-9_]*.
 def test_compute_all_keys_follow_snake_case_naming_convention():
-    """The column naming rule of lib/features.py (indicator name + parameters in snake notation, CLAUDE.md)
-    holds for all keys that compute_all() returns."""
+    """The column naming rule of lib/features.py (indicator name + parameters in snake case, CLAUDE.md)
+    holds for every key that compute_all() returns."""
     df = _ohlc(300)
     keys = features.compute_all(df).keys()
     assert keys
