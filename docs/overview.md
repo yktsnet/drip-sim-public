@@ -94,7 +94,7 @@ flowchart TD
   S -- yes --> RK[🏆 rankings]
 ```
 
-All numbers in the figure are defaults and can be changed with the arguments of each stage.
+The numbers in the figure are defaults and can be changed with the arguments of each stage, except the condition that total pips be 0 or more, which is fixed.
 
 - **Entry rate (S4)**: the number of entries in the latest 3 months (`--months`) divided by the number of bars in 00:00–17:00 UTC
 - **Jaccard duplication (S4)**: goes through the candidates that passed the entry rate in name order. If the Jaccard coefficient (intersection ÷ union) of a candidate's entry times with those of a candidate already kept is
