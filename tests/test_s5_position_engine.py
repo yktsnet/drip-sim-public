@@ -1,6 +1,7 @@
 import concurrent.futures
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -51,7 +52,7 @@ def test_build_positions_opens_then_hits_tp():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "10", "RR_SL_PIPS": "5", "LOT_PER_ENTRY": "0.1", "MAX_ENTRIES_PER_STRAT": "3"}
     rows = [
         _row("2026-01-05T01:00", 100.0, 100.05, 99.95, 100.0, entry_flag=1, side="BUY"),
-        _row("2026-01-05T01:05", 100.0, 100.05, 99.95, 100.02),  # executes the pending open here
+        _row("2026-01-05T01:05", 100.0, 100.05, 99.96, 100.02),  # executes the pending open here
         _row("2026-01-05T01:10", 100.10, 100.15, 100.05, 100.12),  # high >= tp(100.10) -> TP
     ]
     out = s5._build_positions(rows, "rsi_zone", env)
@@ -74,6 +75,56 @@ def test_build_positions_hits_sl():
     close = [o for o in out if o["type"] == "close"][0]
     assert close["abnormal"] == "SL"
     assert close["side"] == "SELL"
+
+
+def test_sl_touched_in_entry_bar_closes_there():
+    env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "30", "RR_SL_PIPS": "10"}
+    rows = [
+        _row("2026-01-05T01:00", 150.00, 150.02, 149.98, 150.00, entry_flag=1, side="BUY"),
+        _row("2026-01-05T01:05", 150.00, 150.05, 149.85, 149.90),
+        _row("2026-01-05T01:10", 149.90, 150.40, 149.90, 150.35),
+    ]
+    closes = [o for o in s5._build_positions(rows, "x", env) if o["type"] == "close"]
+    assert [(c["abnormal"], c["time_utc"]) for c in closes] == [("SL", "2026-01-05T01:05")]
+    assert closes[0]["close_price"] == pytest.approx(149.90)
+    assert closes[0]["position"] == 0
+
+
+def test_tp_and_sl_both_in_entry_bar_prefers_sl():
+    # A bar wide enough to reach both would count as SPARK, so turn SPARK off
+    env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "30", "RR_SL_PIPS": "10", "ABN_BURST_HL_PIPS": "0"}
+    rows = [
+        _row("2026-01-05T01:00", 150.00, 150.00, 150.00, 150.00, entry_flag=1, side="SELL"),
+        _row("2026-01-05T01:05", 150.00, 150.20, 149.60, 150.00),
+    ]
+    closes = [o for o in s5._build_positions(rows, "x", env) if o["type"] == "close"]
+    assert [c["abnormal"] for c in closes] == ["SL"]
+    assert closes[0]["close_price"] == pytest.approx(150.10)
+
+
+def test_random_trades_on_a_random_walk_gain_nothing():
+    """A walk with no drift has no edge, so any mean gain here comes from the engine itself."""
+    # Bars move about 10 pips, as wide as SL. With small bars the entry bar rarely decides a trade and hides a bias
+    rng = np.random.default_rng(0)
+    days, bars, ticks = 300, 204, 400
+    rows = []
+    for d in range(days):
+        steps = rng.choice((-1, 1), size=bars * ticks)
+        walk = np.concatenate(([0], np.cumsum(steps))) * 0.5
+        path = np.stack([walk[b * ticks:(b + 1) * ticks + 1] for b in range(bars)])
+        sides = rng.choice(("BUY", "SELL"), size=bars)
+        for b in range(bars):
+            time_utc = f"2026-01-05T{b // 12:02d}:{b % 12 * 5:02d}"
+            o, h, l, c = path[b, 0], path[b].max(), path[b].min(), path[b, -1]
+            rows.append(_row(time_utc, o, h, l, c, entry_flag=int(b % 6 == 0), side=sides[b]))
+        # Close everything at the end of the day
+        rows.append(_row("2026-01-05T17:00", c, c, c, c))
+
+    env = {"PIP_SIZE": "1", "RR_TP_PIPS": "30", "RR_SL_PIPS": "10", "ABN_BURST_HL_PIPS": "0"}
+    closes = [o for o in s5._build_positions(rows, "x", env) if o["type"] == "close"]
+    pips = [(c["close_price"] - c["entry"]) * (1 if c["side"] == "BUY" else -1) for c in closes]
+    assert len(pips) > 5000
+    assert abs(np.mean(pips)) < 0.5
 
 
 # Guarantee: S5 _build_positions closes open positions with abnormal="EOD" when EOD_UTC is reached.
@@ -245,6 +296,16 @@ def test_process_one_recomputes_output_without_recorded_args(tmp_path):
 
     assert _process(tmp_path, {}) == "wrote"
     assert "close_price" in pd.read_parquet(out_path).columns
+
+
+def test_process_one_rebuilds_output_of_the_engine_that_ignored_the_entry_bar(tmp_path):
+    env = {"RR_TP_PIPS": "50", "RR_SL_PIPS": "50"}
+    assert _process(tmp_path, env) == "wrote"
+    out_path = tmp_path / "pos_events" / "rsi_zone" / "a20" / "year=2026" / "01.parquet"
+    old = {k: v for k, v in s5._trade_params(env).items() if k != "entry_bar_tpsl"}
+    s5.write_parquet_atomic(pd.read_parquet(out_path), out_path, {s5.META_KEY_S5: old})
+
+    assert _process(tmp_path, env) == "wrote"
 
 
 # Guarantee: S5 _process_one deletes the previously created output if there is not a single event after recomputing.

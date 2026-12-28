@@ -5,7 +5,7 @@ Design (no sessions):
 - Entry window: all bars in 00:00-17:00 (is_own_session=1)
 - EOD: fixed at 17:00
 - session column: carries over the session information of the entry bar (for the s7 summary)
-- TP/SL: checked on all bars
+- TP/SL: checked on all bars, including the entry bar
 """
 
 import argparse
@@ -80,7 +80,24 @@ def _trade_params(env: dict) -> dict:
         "abn_burst_pips": _fv(env, "ABN_BURST_HL_PIPS", 30.0),
         "abn_forward_block_bars": _iv(env, "ABN_FORWARD_BLOCK_BARS", 3),
         "eod_utc": str(env.get("EOD_UTC", "17:00")),
+        # Not an argument. Outputs made before the entry bar was checked lack this key, so they are rebuilt
+        "entry_bar_tpsl": True,
     }
+
+
+def _tpsl_hit(p: dict, h: float, l: float) -> str | None:
+    """SL wins when one bar touches both: the order inside a bar is unknown, so take the worse case."""
+    if p["side"] == "BUY":
+        if l <= p["sl"]:
+            return "SL"
+        if h >= p["tp"]:
+            return "TP"
+    else:
+        if h >= p["sl"]:
+            return "SL"
+        if l <= p["tp"]:
+            return "TP"
+    return None
 
 
 def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
@@ -113,16 +130,9 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
         for j, p in enumerate(opens):
             if p.get("born", -1) >= i:
                 continue
-            if p["side"] == "BUY":
-                if l <= p["sl"]:
-                    toc.append((j, "SL"))
-                elif h >= p["tp"]:
-                    toc.append((j, "TP"))
-            else:
-                if h >= p["sl"]:
-                    toc.append((j, "SL"))
-                elif l <= p["tp"]:
-                    toc.append((j, "TP"))
+            why = _tpsl_hit(p, h, l)
+            if why:
+                toc.append((j, why))
 
         for j, why in sorted(toc, key=lambda x: -x[0]):
             p = opens.pop(j)
@@ -243,6 +253,28 @@ def _build_positions(rows: list[dict], ident: str, env: dict) -> list[dict]:
                         "close_price": None,
                     }
                 )
+                # The entry is at the open, so this bar's whole high-low range comes after it
+                why = _tpsl_hit(opens[-1], h, l)
+                if why:
+                    p = opens.pop()
+                    net += -1 if sd == "BUY" else 1
+                    out.append(
+                        {
+                            "time_utc": t,
+                            "id": ident,
+                            "type": "close",
+                            "abnormal": why,
+                            "side": sd,
+                            "lots": lot,
+                            "position": net,
+                            "entry": o,
+                            "close_tp": None,
+                            "close_sl": None,
+                            "entry_time_utc": t,
+                            "session": entry_sess,
+                            "close_price": p["tp"] if why == "TP" else p["sl"],
+                        }
+                    )
         pend = keep
 
         # Queue for execution on the next bar (all bars in 00:00-17:00)

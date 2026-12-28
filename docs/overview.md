@@ -69,7 +69,7 @@ Everything goes under `$DRIP_SIM_DATA` (default `~/drip_sim_data`). No output is
 - An entry from S3 opens at the next bar's open, not at a price of the signal bar, to avoid look-ahead
 - Positions can be opened on bars in 00:00–17:00 UTC, with at most 3 open in the same direction (`--max-entries`)
 - An entry against an open position opens nothing new; it closes one of those positions at that open (`NET`)
-- TP defaults to 30 pips and SL to 10 pips (`--tp-pips`, `--sl-pips`). If one bar reaches both, it counts as SL
+- TP defaults to 30 pips and SL to 10 pips (`--tp-pips`, `--sl-pips`). Both are checked from the entry bar on. If one bar reaches both, it counts as SL
 - A bar with a range of 30 pips or more closes everything at its close (`SPARK`), and nothing opens for 3 bars, that bar included
 - The 17:00 UTC bar closes everything left at its close (`EOD`)
 
