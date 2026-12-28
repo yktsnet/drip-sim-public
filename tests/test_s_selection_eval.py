@@ -264,13 +264,13 @@ def test_write_failure_leaves_existing_output_untouched(data, monkeypatch):
     assert out_path.read_text() == "old\n"
 
 
-# Guarantee: _next_month of the selection eval makes the month after December be January of the following year.
+# Guarantee: _next_month of the selection eval returns January of the following year for December.
 def test_next_month_rolls_over_year():
     assert ev._next_month("2025-12") == "2026-01"
     assert ev._next_month("2026-01") == "2026-02"
 
 
-# Guarantee: _month_arg of the selection eval makes a value not in the form YYYY-MM an argument error.
+# Guarantee: _month_arg of the selection eval rejects a value not in the form YYYY-MM as an argument error.
 def test_month_arg_rejects_malformed():
     with pytest.raises(ev.argparse.ArgumentTypeError):
         ev._month_arg("2026-13")

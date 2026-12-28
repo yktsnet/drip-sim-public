@@ -32,7 +32,7 @@ def test_rsi_constant_price_is_nan_due_to_zero_avg_loss():
     assert r.isna().all()
 
 
-# Guarantee: rsi(df, period) has a final value above 90 when the price keeps rising except for one small drop.
+# Guarantee: rsi(df, period) ends above 90 when the price keeps rising except for one small drop.
 def test_rsi_mostly_gains_with_one_small_loss_is_high():
     # a single tiny down-tick keeps avg_loss from being exactly 0 (which would
     # divide-by-zero to NaN), while the series is still overwhelmingly up.
@@ -50,7 +50,7 @@ def test_ema_matches_pandas_ewm_definition():
     pd.testing.assert_series_equal(got, expected, check_names=False)
 
 
-# Guarantee: sma(df, period) returns the simple moving average of close over period, and sets the leading entries without a full set of values to NaN.
+# Guarantee: sma(df, period) returns the simple moving average of close over period, and returns NaN until period values are available.
 def test_sma_rolling_mean_with_min_periods():
     df = pd.DataFrame({"close": [1.0, 2.0, 3.0, 4.0]})
     got = features.sma(df, 2)

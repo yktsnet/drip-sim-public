@@ -79,7 +79,7 @@ Behavior not listed here is not a promise and may change without notice.
 
 | Guarantee | Test |
 |---|---|
-| load_feature_registry(path) returns with any missing key filled in as an empty list if either precompute or runtime_only is absent. | `test_load_feature_registry_fills_missing_sections` |
+| load_feature_registry(path) fills in precompute or runtime_only as an empty list if the key is missing. | `test_load_feature_registry_fills_missing_sections` |
 | available_feature_names(path) returns the set combining the feature names of precompute and runtime_only. | `test_available_feature_names_union_of_both_sections` |
 | available_feature_names(path) ignores a name that is an empty string. | `test_available_feature_names_ignores_blank_names` |
 | available_feature_names(path) also accepts a list whose elements are plain strings. | `test_available_feature_names_accepts_plain_string_list` |
@@ -90,9 +90,9 @@ Behavior not listed here is not a promise and may change without notice.
 | Guarantee | Test |
 |---|---|
 | rsi(df, period) returns NaN over the whole range if the price is constant. | `test_rsi_constant_price_is_nan_due_to_zero_avg_loss` |
-| rsi(df, period) has a final value above 90 when the price keeps rising except for one small drop. | `test_rsi_mostly_gains_with_one_small_loss_is_high` |
+| rsi(df, period) ends above 90 when the price keeps rising except for one small drop. | `test_rsi_mostly_gains_with_one_small_loss_is_high` |
 | ema(df, span) returns the same values as close.ewm(span=span, adjust=False).mean(). | `test_ema_matches_pandas_ewm_definition` |
-| sma(df, period) returns the simple moving average of close over period, and sets the leading entries without a full set of values to NaN. | `test_sma_rolling_mean_with_min_periods` |
+| sma(df, period) returns the simple moving average of close over period, and returns NaN until period values are available. | `test_sma_rolling_mean_with_min_periods` |
 | atr(df, period) returns non-negative values. | `test_atr_positive_for_nonzero_ranges` |
 | bb_upper and bb_lower(df, period, k) satisfy upper >= lower wherever both have values. | `test_bollinger_bands_upper_above_lower_and_bandwidth_nonnegative` |
 | bb_bandwidth(df, period, k) returns non-negative values. | `test_bollinger_bands_upper_above_lower_and_bandwidth_nonnegative` |
@@ -209,7 +209,7 @@ Behavior not listed here is not a promise and may change without notice.
 | S3 _process_strategy_month writes an output with the 3 columns entry_flag, buy_sell and trend_dir also for a strategy generated from the bundled strategies_md/oscillator/rsi_zone/template.py. | `test_process_strategy_month_honors_real_rsi_zone_template_contract` |
 | S3 run writes positions/<kind>/<slug>/year=<year>/<MM>.parquet for each target month and strategy. | `test_run_end_to_end_writes_positions` |
 | S3 run does not apply a Ban file automatically even if there is one in ban/. | `test_run_does_not_auto_apply_latest_ban_file` |
-| S3 run does not compute the strategies of a Ban file specified explicitly with --ban-file. | `test_run_applies_explicit_ban_file` |
+| S3 run skips the strategies listed in a Ban file given with --ban-file. | `test_run_applies_explicit_ban_file` |
 | S3 _add_session_column puts NYC for the NYC time range. | `test_add_session_column_assigns_nyc` |
 | S3 _jobs returns the CPU count when unspecified and when the value is not numeric. | `test_jobs_unset_and_invalid_return_cpu_count` |
 | S3 run reflects the entry_interval setting. | `test_run_applies_entry_interval` |
@@ -234,7 +234,7 @@ Behavior not listed here is not a promise and may change without notice.
 | S4 run prints a message containing positions/ not found if positions/ does not exist. | `test_run_no_positions_dir_prints_message` |
 | S4 run writes a strategy whose entry rate exceeds max_rate to the Ban yaml with reason: high_rate. | `test_run_bans_high_rate_strategy` |
 | S4 run writes a strategy with 0 bars in the target months to the Ban yaml with reason: no_data. | `test_run_bans_no_data_strategy_when_bars_in_window_is_zero` |
-| S4 run writes the later one of strategies with overlapping firing times to the Ban yaml with reason: jaccard_dedup, and does not Ban the earlier one. | `test_run_jaccard_dedup_bans_near_duplicate_strategy` |
+| Of two strategies with overlapping entry times, S4 run writes the later one to the Ban yaml with reason: jaccard_dedup, and does not Ban the earlier one. | `test_run_jaccard_dedup_bans_near_duplicate_strategy` |
 | S4 run does not corrupt the existing Ban output and leaves no new file even if an exception occurs while writing the Ban yaml. | `test_run_write_failure_leaves_existing_ban_output_untouched` |
 | S4 _list_recent_parquet narrows to the months up to and including as_of (YYYY-MM) and then returns the most recent n items. | `test_list_recent_parquet_as_of_drops_later_months` |
 | S4 run, without as_of, writes to ban/entry_ban_all_<timestamp>.yaml and does not record as_of. | `test_run_as_of_ignores_positions_after_as_of` |
@@ -259,6 +259,8 @@ Behavior not listed here is not a promise and may change without notice.
 | S5 _iv returns the default value if there is no setting value. | `test_fv_iv_defaults_and_fallback` |
 | S5 _build_positions closes with abnormal="TP" when the high of a BUY reaches entry + RR_TP_PIPS × PIP_SIZE. | `test_build_positions_opens_then_hits_tp` |
 | S5 _build_positions closes with abnormal="SL" when the high of a SELL reaches entry + RR_SL_PIPS × PIP_SIZE. | `test_build_positions_hits_sl` |
+| S5 _build_positions checks SL on the bar where the position opens. | `test_sl_touched_in_entry_bar_closes_there` |
+| S5 _build_positions closes with abnormal="SL" when one bar reaches both TP and SL. | `test_tp_and_sl_both_in_entry_bar_prefers_sl` |
 | S5 _build_positions closes open positions with abnormal="EOD" when EOD_UTC is reached. | `test_build_positions_eod_forces_close` |
 | S5 _build_positions does not open entries for ABN_FORWARD_BLOCK_BARS bars after a bar whose high - low is ABN_BURST_HL_PIPS × PIP_SIZE or more. | `test_build_positions_spark_blocks_forward_entries` |
 | S5 _build_positions does not open positions beyond MAX_ENTRIES_PER_STRAT. | `test_build_positions_max_entries_per_strat_caps_opens` |
@@ -416,8 +418,8 @@ Behavior not listed here is not a promise and may change without notice.
 | The selection eval run prints a message containing monthly_all.csv and writes nothing if there is no monthly data. | `test_no_monthly_data_prints_message_and_writes_nothing` |
 | The selection eval run prints Nothing to evaluate and writes nothing if no snapshot has M+1 data. | `test_no_next_month_for_any_snapshot_prints_message` |
 | The selection eval run does not corrupt the existing selection_eval.csv even if writing fails. | `test_write_failure_leaves_existing_output_untouched` |
-| _next_month of the selection eval makes the month after December be January of the following year. | `test_next_month_rolls_over_year` |
-| _month_arg of the selection eval makes a value not in the form YYYY-MM an argument error. | `test_month_arg_rejects_malformed` |
+| _next_month of the selection eval returns January of the following year for December. | `test_next_month_rolls_over_year` |
+| _month_arg of the selection eval rejects a value not in the form YYYY-MM as an argument error. | `test_month_arg_rejects_malformed` |
 | eval in STAGES of bt points to s_selection_eval.py. | `test_eval_stage_is_registered_but_outside_pipeline_order` |
 | eval is in neither PIPELINE_ORDER nor PHASES of bt. | `test_eval_stage_is_registered_but_outside_pipeline_order` |
 | bt eval exits with exit code 0 when there is no data. | `test_bt_eval_exits_0_without_data` |

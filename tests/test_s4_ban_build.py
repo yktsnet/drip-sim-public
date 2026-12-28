@@ -185,7 +185,7 @@ def test_run_bans_no_data_strategy_when_bars_in_window_is_zero(monkeypatch, tmp_
     assert reasons.get("silent") == "no_data"
 
 
-# Guarantee: S4 run writes the later one of strategies with overlapping firing times to the Ban yaml with reason: jaccard_dedup, and does not Ban the earlier one.
+# Guarantee: Of two strategies with overlapping entry times, S4 run writes the later one to the Ban yaml with reason: jaccard_dedup, and does not Ban the earlier one.
 def test_run_jaccard_dedup_bans_near_duplicate_strategy(monkeypatch, tmp_path):
     monkeypatch.setenv("DRIP_SIM_DATA", str(tmp_path))
 

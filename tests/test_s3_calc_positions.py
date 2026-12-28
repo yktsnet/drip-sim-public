@@ -302,7 +302,7 @@ def test_run_does_not_auto_apply_latest_ban_file(monkeypatch, tmp_path):
     assert (tmp_path / "positions" / "rsi_zone" / "a20" / "year=2026" / "01.parquet").exists()
 
 
-# Guarantee: S3 run does not compute the strategies of a Ban file specified explicitly with --ban-file.
+# Guarantee: S3 run skips the strategies listed in a Ban file given with --ban-file.
 def test_run_applies_explicit_ban_file(monkeypatch, tmp_path):
     _setup_s3_run(monkeypatch, tmp_path)
     ban_path = tmp_path / "my_ban.yaml"
