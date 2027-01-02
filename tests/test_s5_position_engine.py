@@ -77,6 +77,7 @@ def test_build_positions_hits_sl():
     assert close["side"] == "SELL"
 
 
+# Guarantee: S5 _build_positions checks SL on the bar where the position opens.
 def test_sl_touched_in_entry_bar_closes_there():
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "30", "RR_SL_PIPS": "10"}
     rows = [
@@ -90,6 +91,7 @@ def test_sl_touched_in_entry_bar_closes_there():
     assert closes[0]["position"] == 0
 
 
+# Guarantee: S5 _build_positions closes with abnormal="SL" when one bar reaches both TP and SL.
 def test_tp_and_sl_both_in_entry_bar_prefers_sl():
     # A bar wide enough to reach both would count as SPARK, so turn SPARK off
     env = {"PIP_SIZE": "0.01", "RR_TP_PIPS": "30", "RR_SL_PIPS": "10", "ABN_BURST_HL_PIPS": "0"}

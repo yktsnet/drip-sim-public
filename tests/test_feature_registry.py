@@ -1,13 +1,19 @@
 import lib.feature_registry as feature_registry
 
 
-# Guarantee: load_feature_registry(path) returns with any missing key filled in as an empty list if either precompute or runtime_only is absent.
+# Guarantee: load_feature_registry(path) fills in precompute or runtime_only as an empty list if the key is missing.
 def test_load_feature_registry_fills_missing_sections(tmp_path):
     p = tmp_path / "registry.yaml"
     p.write_text("precompute:\n  - name: rsi14\n", encoding="utf-8")
     data = feature_registry.load_feature_registry(p)
     assert data["precompute"] == [{"name": "rsi14"}]
     assert data["runtime_only"] == []
+
+    p2 = tmp_path / "registry_only_runtime.yaml"
+    p2.write_text("runtime_only:\n  - name: session\n", encoding="utf-8")
+    data2 = feature_registry.load_feature_registry(p2)
+    assert data2["precompute"] == []
+    assert data2["runtime_only"] == [{"name": "session"}]
 
 
 # Guarantee: available_feature_names(path) returns the set combining the feature names of precompute and runtime_only.
